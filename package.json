@@ -11,7 +11,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "sync": "tsx src/sync/cli.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

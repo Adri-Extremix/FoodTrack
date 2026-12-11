@@ -18,6 +18,7 @@ export interface CollectedProduct {
   unitQuantity: number | null;
   unitType: UnitType | null;
   providerCategoryExternalId: number | null;
+  providerCategoryHint?: string | null;
   regularPrice: number | null;
   promoPrice: number | null;
   promoValidFrom: Date | null;
