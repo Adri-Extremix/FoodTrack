@@ -68,7 +68,8 @@ export function parseMercadonaCategoriesResponse(
   payload: MercadonaCategoriesResponse,
 ): CollectedCategory[] {
   const result: CollectedCategory[] = [];
-  const seenSlugs = new Set<string>();
+  // Reserve "otros" for the FoodTrack fallback category
+  const seenSlugs = new Set<string>(["otros"]);
 
   const makeUniqueSlug = (name: string, id: number): string => {
     const base = slugify(name) || `cat-${id}`;

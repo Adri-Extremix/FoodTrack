@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { sanitizeNextPath } from "@/lib/redirect";
 
 function PinForm() {
   const router = useRouter();
@@ -28,11 +29,7 @@ function PinForm() {
         return;
       }
 
-      const nextPath = searchParams.get("next");
-      const safeNext =
-        nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
-          ? nextPath
-          : "/";
+      const safeNext = sanitizeNextPath(searchParams.get("next"));
       router.push(safeNext);
       router.refresh();
     } finally {

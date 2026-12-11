@@ -1,5 +1,8 @@
 name: Sync Supermarket Prices
 
+permissions:
+  contents: read
+
 on:
   schedule:
     # Mondays and Fridays at 06:00 UTC (07:00/08:00 Madrid)
@@ -7,12 +10,12 @@ on:
   workflow_dispatch:
     inputs:
       supermarket:
-        description: "Supermarket to sync (leave empty for all)"
+        description: "Supermarket to sync"
         required: false
-        default: ""
+        default: "all"
         type: choice
         options:
-          - ""
+          - all
           - mercadona
           - lidl
 
@@ -40,9 +43,10 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           MERCADONA_WAREHOUSE: ${{ vars.MERCADONA_WAREHOUSE || 'mad1' }}
+          SUPERMARKET: ${{ inputs.supermarket }}
         run: |
-          if [ -n "${{ inputs.supermarket }}" ]; then
-            pnpm sync ${{ inputs.supermarket }}
+          if [ -n "$SUPERMARKET" ] && [ "$SUPERMARKET" != "all" ]; then
+            pnpm sync "$SUPERMARKET"
           else
             pnpm sync
           fi
