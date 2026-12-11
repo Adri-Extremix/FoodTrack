@@ -1,0 +1,178 @@
+@startuml data-model
+skinparam dpi 200
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName "Helvetica Neue"
+skinparam defaultFontSize 12
+skinparam classAttributeIconSize 0
+skinparam padding 6
+skinparam nodesep 55
+skinparam ranksep 55
+hide <<ops>> stereotype
+hide <<enum>> stereotype
+
+<style>
+classDiagram {
+  class {
+    BackgroundColor #F8FAFC
+    LineColor #334155
+    FontColor #0F172A
+    header {
+      BackgroundColor #1E293B
+      FontColor #FFFFFF
+      FontStyle bold
+    }
+  }
+  .enum {
+    BackgroundColor #FEFCE8
+    LineColor #CA8A04
+    FontColor #0F172A
+    header {
+      BackgroundColor #FEF08A
+      FontColor #713F12
+      FontStyle bold
+    }
+  }
+  .ops {
+    BackgroundColor #EFF6FF
+    LineColor #2563EB
+    FontColor #0F172A
+    header {
+      BackgroundColor #1D4ED8
+      FontColor #FFFFFF
+      FontStyle bold
+    }
+  }
+  package {
+    BackgroundColor #FFFFFF
+    LineColor #CBD5E1
+    FontColor #475569
+    FontStyle bold
+  }
+  arrow {
+    LineColor #475569
+    FontColor #334155
+  }
+}
+</style>
+
+title FoodTrack — Domain & Data Model (Neon PostgreSQL)
+
+package "Catalog & Pricing" {
+  class Category {
+    + **id** : serial <<PK>>
+    --
+    + slug : string <<UK>>
+    + name : string
+    + externalMercadonaId : int?
+    + parentId : int? <<FK>>
+  }
+
+  class Product {
+    + **id** : uuid <<PK>>
+    --
+    + supermarket : Supermarket <<UK1>>
+    + externalId : string <<UK1>>
+    + name : string
+    + brand : string?
+    + imageUrl : string?
+    + productUrl : string?
+    + packagingText : string?
+    + unitQuantity : decimal?
+    + unitType : UnitType?
+    + categoryId : int <<FK>>
+    + categorySource : CategorySource
+    + purchaseCount : int
+    + lastPurchasedAt : timestamp?
+    + lastSeenAt : timestamp
+  }
+
+  class ProductPrice {
+    + **productId** : uuid <<PK, FK>>
+    --
+    + regularPrice : decimal?
+    + promoPrice : decimal?
+    + promoValidFrom : timestamp?
+    + promoValidUntil : timestamp?
+    + isEstimated : boolean
+    + updatedAt : timestamp
+    --
+    + getEffectivePrice(now) : decimal
+    + getUnitPrice(now, unitQuantity) : decimal?
+  }
+
+  class PriceHistory {
+    + **id** : serial <<PK>>
+    --
+    + productId : uuid <<FK>>
+    + regularPrice : decimal?
+    + promoPrice : decimal?
+    + recordedAt : timestamp
+  }
+}
+
+package "User & Operations" {
+  class ShoppingListItem <<ops>> {
+    + **id** : uuid <<PK>>
+    --
+    + productId : uuid <<FK, UK>>
+    + checked : boolean
+    + notes : string?
+    + addedAt : timestamp
+  }
+
+  class SyncRun <<ops>> {
+    + **id** : serial <<PK>>
+    --
+    + supermarket : Supermarket
+    + status : SyncStatus
+    + itemsProcessed : int
+    + itemsCreated : int
+    + itemsUpdated : int
+    + errorMessage : string?
+    + startedAt : timestamp
+    + finishedAt : timestamp?
+  }
+}
+
+package "Enums" {
+  enum Supermarket <<enum>> {
+    mercadona
+    lidl
+    dia
+    ahorramas
+  }
+
+  enum UnitType <<enum>> {
+    kg
+    l
+    unit
+  }
+
+  enum CategorySource <<enum>> {
+    provider
+    rules
+    manual
+  }
+
+  enum SyncStatus <<enum>> {
+    running
+    success
+    failed
+  }
+}
+
+Category "0..1" <-- "0..*" Category : parent
+Category "1" <-- "0..*" Product : classifies
+Product "1" -- "1" ProductPrice : current price
+Product "1" -- "0..*" PriceHistory : tracks changes
+Product "1" -- "0..*" ShoppingListItem : added to list
+
+Product ..> Supermarket
+Product ..> UnitType
+Product ..> CategorySource
+SyncRun ..> Supermarket
+SyncRun ..> SyncStatus
+
+@enduml

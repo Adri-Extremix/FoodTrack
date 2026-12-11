@@ -1,0 +1,25 @@
+# FoodTrack v1 MVP
+Objective: Build personal supermarket price comparator (Mercadona + Lidl) with Next.js 16, Drizzle ORM, Neon PostgreSQL, GitHub Actions sync, and mobile-first UI.
+Branch: feat/foodtrack-mvp | Delivery: ask-on-risk | Test runner: pnpm test (Vitest) | Forecast: ~1500 authored lines
+
+## Specs
+- S1 (Data model & pricing rules): Neon PostgreSQL schema with `categories`, `products`, `product_prices`, `price_history`, `shopping_list_items`, `sync_runs`. User rules verbatim: "Podemos hacer que la rebaja se vea durante esa semana y luego poner el old price", "Lo de LidlPlus quitalo, porque no vamos a tenerlo por ahora. Entonces entiendo que solo tendriamos dos precios posibles en rebajado y el no rebajado", "Yo quitaria de la lista de la compra la cantidad por simplificar, en todo caso se podría poner como comentario", "me gustaría que en la aplicacion se pudiera hacer algo donde se recomiende en una primera instancia o se ordenase por lo más frecuente o último añadido/comprado".
+- S2 (Mercadona & Lidl collectors + sync): User rules verbatim: "Vamos solo con Mercadona y Lidl", "lanzar un cron y revisar este tipo de webs que si tienen datos aunque semanales: https://www.lidl.es/c/store/ofertas-semanales/a10089449", "Entiendo que como Mercadona es super completa podríamos usar sus categorias e incluso subcategorias sin alterarlas", "Entiendo que si Category Source es manual cuando se haga un cron no se reescribe con null no?". Skip Lidl-Plus-only products without general `price.price`. Record `sync_runs` and append `price_history` only on price changes.
+- S3 (Search & Comparator UI `/`): User rules verbatim: "La idea es comparar por búsqueda, por ejemplo, \"cerveza\" y que aparezcan las coincidencias, pero como puede ser que no aparezca porque se llame directamente estrella galicia, la idea es categorizar cada producto en diferentes categorias", "podría hacer que de alguna manera el usuario pueda mover ese prodcuto de otros a la categoria que sí le toca". Mobile-first search across name, brand, and category (accent-insensitive), supermarket/category/active-promo filters, sort by €/kg or €/L, total price, most frequent (`purchaseCount`), recently purchased (`lastPurchasedAt`), `+ Lista` action, inline category reassignment setting `categorySource = 'manual'`.
+- S4 (Shared Shopping List UI `/lista`): User rules verbatim: "en algun momento seria buena idea poder hacer una lista de la compra desde la aplicacion", "se sincronice y se comparta entre personas", "Yo quitaria de la lista de la compra la cantidad por simplificar, en todo caso se podría poner como comentario". Grouped by Mercadona & Lidl with estimated subtotals, check/uncheck (increments `purchaseCount` and updates `lastPurchasedAt`), optional notes, remove item, clear checked items.
+- S5 (Management UI `/gestion` + simple household PIN): Uncategorized ("Otros") inbox for 1-click reassignment, recent `sync_runs` status, optional shared `APP_ACCESS_PIN` gate protecting mutations/access when configured.
+- S6 (GitHub Actions scheduled sync): Workflow running Mondays and Fridays to execute Mercadona + Lidl sync against Neon `DATABASE_URL` (plus manual `workflow_dispatch`).
+
+## Tasks
+- T1 [S1] (inline) [done]: Scaffold Next.js 16 + TypeScript + Tailwind + Drizzle schema + domain pricing logic & tests (`src/db/schema.ts`, `src/domain/pricing.ts`). Commit: pending initial commit.
+- T2 [S2] (inline) [in_progress]: Implement unit parser, category rules, Mercadona collector, Lidl collector, and DB sync engine with unit tests (`src/collectors/`, `src/sync/`).
+- T3 [S3, S4, S5] (inline) [pending]: Implement backend query/mutation services, Route Handlers (`/api/products`, `/api/categories`, `/api/shopping-list`, `/api/auth/pin`), and PIN access guard.
+- T4 [S3, S4, S5] (inline) [pending]: Build mobile-first UI for `/` (Comparator), `/lista` (Shared Shopping List), `/gestion` (Uncategorized inbox + Sync status), and PIN unlock screen.
+- T5 [S6] (inline) [pending]: Add GitHub Actions Monday/Friday sync workflow, README setup guide (Neon + Vercel + GitHub Secrets), and run full verification (`pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`).
+
+## Log
+- L1 (2026-12-10): "Habia pensado en hacer una aplicación para comparar precios de diferentes supermercados (Mercadona, Lidl, Dia y Ahorramás) para poder hacer la compra más barata."
+- L2 (2026-12-10): Agreed stack: Vercel (Hobby) + Neon (PostgreSQL) + Next.js (TypeScript) + Drizzle ORM + GitHub Actions cron.
+- L3 (2026-12-10): Agreed data model: 6 tables (`categories`, `products`, `product_prices`, `price_history`, `shopping_list_items`, `sync_runs`), no Lidl Plus, no `quantity` on `shopping_list_items`, `purchaseCount` + `lastPurchasedAt` on `products`.
+- L4 (2026-12-10): User approved v1 scope: Mercadona + Lidl only, Monday & Friday cron, 3 MVP views (`/`, `/lista`, `/gestion`) + shared household PIN.
+- L5 (2026-12-11): Verified live Mercadona API (`/api/categories/112/`) and Lidl JSON (`data-grid-data` includes `keyfacts.wonCategoryPrimary` for finer automatic categorization).
