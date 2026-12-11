@@ -1,0 +1,48 @@
+name: Sync Supermarket Prices
+
+on:
+  schedule:
+    # Mondays and Fridays at 06:00 UTC (07:00/08:00 Madrid)
+    - cron: "0 6 * * 1,5"
+  workflow_dispatch:
+    inputs:
+      supermarket:
+        description: "Supermarket to sync (leave empty for all)"
+        required: false
+        default: ""
+        type: choice
+        options:
+          - ""
+          - mercadona
+          - lidl
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run supermarket price sync
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MERCADONA_WAREHOUSE: ${{ vars.MERCADONA_WAREHOUSE || 'mad1' }}
+        run: |
+          if [ -n "${{ inputs.supermarket }}" ]; then
+            pnpm sync ${{ inputs.supermarket }}
+          else
+            pnpm sync
+          fi

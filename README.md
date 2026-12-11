@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FoodTrack
 
-## Getting Started
+Personal supermarket price comparator for **Mercadona** and **Lidl** (Spain), built with **Next.js 16 (App Router + TypeScript)**, **Drizzle ORM**, **Neon (PostgreSQL)**, **Vercel (Hobby)**, and **GitHub Actions**.
 
-First, run the development server:
+## Architecture
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Data model:** See [docs/diagrams/data-model.png](docs/diagrams/data-model.png) (`categories`, `products`, `product_prices`, `price_history`, `shopping_list_items`, `sync_runs`).
+- **Domain logic (`src/domain/`):**
+  - `pricing.ts`: returns active `promoPrice` during `[promoValidFrom, promoValidUntil]` and automatically falls back to `regularPrice` marked as estimated once expired; computes €/kg or €/L unit prices.
+  - `units.ts`: parses Spanish packaging formats (`700 g`, `6 x 330 ml`, `1,5 l`, `12 uds`).
+  - `category-rules.ts`: classifies Lidl items against Mercadona's canonical category tree (`Otros` fallback).
+- **Collectors & sync (`src/collectors/`, `src/sync/`):**
+  - `MercadonaCollector`: syncs Mercadona's category tree and live product catalog (`MERCADONA_WAREHOUSE`, default `mad1`).
+  - `LidlCollector`: parses Lidl weekly offers (`data-grid-data`), skips Lidl-Plus-only items without a general price, and stores `oldPrice` + validity dates.
+  - `run-sync.ts`: upserts products without overwriting manual categories (`category_source = 'manual'`), logs `sync_runs`, and writes `price_history` only on price changes.
+- **UI views:**
+  - `/` — Search & Comparator (accent-insensitive across name, brand, and category; sort by €/kg or €/L, total price, most frequent, recently purchased; inline category reassignment).
+  - `/lista` — Shared household shopping list grouped by supermarket with estimated subtotals, notes, and purchase-frequency tracking on check.
+  - `/gestion` — Uncategorized (`Otros`) inbox for 1-click reclassification + cron sync status.
+  - `/pin` — Optional shared household PIN gate (`APP_ACCESS_PIN`).
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Local Setup
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Create a free PostgreSQL database in [Neon](https://neon.tech) (no credit card required).
+2. Copy `.env.example` to `.env.local` and paste your Neon `DATABASE_URL` (optionally set `APP_ACCESS_PIN`):
+   ```bash
+   cp .env.example .env.local
+   ```
+3. Push the schema and run the first sync:
+   ```bash
+   pnpm db:push
+   pnpm sync
+   ```
+4. Start the development server:
+   ```bash
+   pnpm dev
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deployment (Vercel + GitHub Actions — 0 EUR/month)
 
-## Learn More
+1. Push the repository to GitHub.
+2. In GitHub **Settings → Secrets and variables → Actions**, add secret `DATABASE_URL` (and optional variable `MERCADONA_WAREHOUSE`, e.g. `mad1`, `vlc1`, `bcn1`). The workflow [sync-prices.yml](.github/workflows/sync-prices.yml) runs automatically every **Monday and Friday** and can also be triggered manually via `workflow_dispatch`.
+3. Import the repo in [Vercel](https://vercel.com) (Hobby plan) and add `DATABASE_URL` + `APP_ACCESS_PIN` under Project Environment Variables.
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `pnpm dev` — Start local dev server
+- `pnpm test` — Run Vitest unit tests
+- `pnpm typecheck` — TypeScript check (`tsc --noEmit`)
+- `pnpm lint` — ESLint check
+- `pnpm build` — Production build
+- `pnpm db:push` — Push Drizzle schema to Neon
+- `pnpm sync [mercadona] [lidl]` — Run supermarket sync manually

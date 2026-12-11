@@ -11,11 +11,11 @@ Branch: feat/foodtrack-mvp | Delivery: ask-on-risk | Test runner: pnpm test (Vit
 - S6 (GitHub Actions scheduled sync): Workflow running Mondays and Fridays to execute Mercadona + Lidl sync against Neon `DATABASE_URL` (plus manual `workflow_dispatch`).
 
 ## Tasks
-- T1 [S1] (inline) [done]: Scaffold Next.js 16 + TypeScript + Tailwind + Drizzle schema + domain pricing logic & tests (`src/db/schema.ts`, `src/domain/pricing.ts`). Commit: pending initial commit.
-- T2 [S2] (inline) [in_progress]: Implement unit parser, category rules, Mercadona collector, Lidl collector, and DB sync engine with unit tests (`src/collectors/`, `src/sync/`).
-- T3 [S3, S4, S5] (inline) [pending]: Implement backend query/mutation services, Route Handlers (`/api/products`, `/api/categories`, `/api/shopping-list`, `/api/auth/pin`), and PIN access guard.
-- T4 [S3, S4, S5] (inline) [pending]: Build mobile-first UI for `/` (Comparator), `/lista` (Shared Shopping List), `/gestion` (Uncategorized inbox + Sync status), and PIN unlock screen.
-- T5 [S6] (inline) [pending]: Add GitHub Actions Monday/Friday sync workflow, README setup guide (Neon + Vercel + GitHub Secrets), and run full verification (`pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`).
+- T1 [S1] (inline) [done]: Scaffold Next.js 16 + TypeScript + Tailwind + Drizzle schema + domain pricing logic & tests (`src/db/schema.ts`, `src/domain/pricing.ts`). Commit: `1b7c6cf`.
+- T2 [S2] (inline) [done]: Implement unit parser, category rules, Mercadona collector, Lidl collector, and DB sync engine with unit tests (`src/collectors/`, `src/sync/`). Commit: `cac2589`.
+- T3 [S3, S4, S5] (inline) [done]: Implement backend query/mutation services, Route Handlers (`/api/products`, `/api/categories`, `/api/shopping-list`, `/api/auth/pin`), and PIN access guard (`src/proxy.ts`). Commit: `2717eb4`.
+- T4 [S3, S4, S5] (inline) [done]: Build mobile-first UI for `/` (Comparator), `/lista` (Shared Shopping List), `/gestion` (Uncategorized inbox + Sync status), and `/pin` unlock screen. Commit: `60e3bc7`.
+- T5 [S6] (inline) [done]: Add GitHub Actions Monday/Friday sync workflow, README setup guide (Neon + Vercel + GitHub Secrets), and run full verification (`pnpm test` 22/22, `pnpm typecheck`, `pnpm lint`, `pnpm build`, live Lidl dry-run 20 products). Risk: item 2 (PIN auth in T3), item 5 (dependencies & GitHub Actions workflow).
 
 ## Log
 - L1 (2026-12-10): "Habia pensado en hacer una aplicación para comparar precios de diferentes supermercados (Mercadona, Lidl, Dia y Ahorramás) para poder hacer la compra más barata."
