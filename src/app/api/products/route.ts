@@ -46,6 +46,8 @@ export async function GET(request: Request) {
     const limit = Number.isFinite(limitRaw)
       ? Math.min(Math.max(limitRaw, 1), 150)
       : 60;
+    const offsetRaw = Number.parseInt(searchParams.get("offset") ?? "0", 10);
+    const offset = Number.isFinite(offsetRaw) ? Math.max(offsetRaw, 0) : 0;
 
     const parentCategories = alias(categories, "parent_categories");
 
@@ -223,7 +225,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       total: enriched.length,
-      items: enriched.slice(0, limit),
+      items: enriched.slice(offset, offset + limit),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Database error";

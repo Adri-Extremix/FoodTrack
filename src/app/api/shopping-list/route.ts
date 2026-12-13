@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import {
@@ -8,7 +8,15 @@ import {
   shoppingListItems,
 } from "@/db/schema";
 import { getEffectivePrice, getUnitPrice } from "@/domain/pricing";
+import type { Supermarket } from "@/domain/types";
 import { requireApiAuth } from "@/lib/api-auth";
+
+const VALID_SUPERMARKETS = new Set<Supermarket>([
+  "mercadona",
+  "lidl",
+  "dia",
+  "ahorramas",
+]);
 
 function toNumber(value: string | null): number | null {
   if (value === null) return null;
@@ -153,13 +161,31 @@ export async function DELETE(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const checkedOnly = searchParams.get("checkedOnly") !== "false";
+  const supermarketParam = searchParams.get("supermarket")?.trim() ?? "";
+  const selectedSupermarket = VALID_SUPERMARKETS.has(
+    supermarketParam as Supermarket,
+  )
+    ? (supermarketParam as Supermarket)
+    : null;
 
   try {
     const db = getDb();
+    const conditions = [];
+
     if (checkedOnly) {
-      await db
-        .delete(shoppingListItems)
-        .where(eq(shoppingListItems.checked, true));
+      conditions.push(eq(shoppingListItems.checked, true));
+    }
+
+    if (selectedSupermarket) {
+      const storeProducts = db
+        .select({ id: products.id })
+        .from(products)
+        .where(eq(products.supermarket, selectedSupermarket));
+      conditions.push(inArray(shoppingListItems.productId, storeProducts));
+    }
+
+    if (conditions.length > 0) {
+      await db.delete(shoppingListItems).where(and(...conditions));
     } else {
       await db.delete(shoppingListItems);
     }
