@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 export function EstimatedBadge() {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const noteId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -35,24 +36,26 @@ export function EstimatedBadge() {
   }, [open]);
 
   return (
-    <span ref={containerRef} className="inline-flex flex-col items-start">
+    <span ref={containerRef} className="relative inline-flex flex-col items-start">
       <button
         ref={buttonRef}
         type="button"
         aria-expanded={open}
+        aria-controls={open ? noteId : undefined}
         aria-label="Precio estimado: ver explicación"
         onClick={(e) => {
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="inline-flex min-h-11 cursor-pointer items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-200 sm:min-h-0 sm:px-2 sm:py-0.5"
+        className="relative inline-flex cursor-pointer items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold leading-tight text-amber-800 transition hover:bg-amber-200 after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-[''] sm:after:hidden"
       >
         Estimado ?
       </button>
       {open && (
         <span
+          id={noteId}
           role="note"
-          className="mt-1.5 block max-w-xs rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-normal text-amber-900"
+          className="absolute top-full left-0 z-30 mt-1.5 block w-56 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-normal leading-snug text-amber-900 shadow-xs"
         >
           Precio habitual estimado tras finalizar una oferta semanal.
         </span>

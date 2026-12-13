@@ -63,6 +63,7 @@ interface CategoryComboboxProps {
   disabled?: boolean;
   error?: string | null;
   onRetryLoad?: () => void;
+  triggerId?: string;
   className?: string;
 }
 
@@ -79,9 +80,11 @@ export function CategoryCombobox({
   disabled = false,
   error = null,
   onRetryLoad,
+  triggerId,
   className = "",
 }: CategoryComboboxProps) {
   const [open, setOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const [search, setSearch] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [recentIds, setRecentIds] = useState<number[]>([]);
@@ -98,10 +101,24 @@ export function CategoryCombobox({
     setRecentIds(readRecentIds());
     setSearch("");
     setActiveIndex(0);
-    const frame = requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
+
+    // Flip popover upward when near the bottom of the viewport
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const spaceBelow = window.innerHeight - rect.bottom;
+      setOpenUpward(spaceBelow < 300 && rect.top > 300);
+    }
+
+    // Avoid popping the mobile virtual keyboard over the listbox on coarse pointers
+    const isCoarsePointer =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(pointer: coarse)").matches;
+    if (!isCoarsePointer) {
+      const frame = requestAnimationFrame(() => {
+        inputRef.current?.focus();
+      });
+      return () => cancelAnimationFrame(frame);
+    }
   }, [open]);
 
   useEffect(() => {
@@ -194,17 +211,22 @@ export function CategoryCombobox({
   const filteredOptions = useMemo<FlatOption[]>(() => {
     const query = normalizeSearch(search);
     if (!query) {
+      const recentIdSet = new Set<number>();
       const recentMatches: FlatOption[] = [];
       for (const recentId of recentIds) {
         const found = allOptions.find((opt) => opt.id === recentId);
         if (found) {
+          recentIdSet.add(recentId);
           recentMatches.push({ ...found, group: "Recientes" });
         }
       }
       if (recentMatches.length === 0) return allOptions;
 
+      // Deduplicate recent IDs from lower groups so aria-selected="true" is always unique
       const allItem = allOptions.filter((opt) => opt.id === null);
-      const rest = allOptions.filter((opt) => opt.id !== null);
+      const rest = allOptions.filter(
+        (opt) => opt.id !== null && !recentIdSet.has(opt.id),
+      );
       return [...allItem, ...recentMatches, ...rest];
     }
 
@@ -216,7 +238,6 @@ export function CategoryCombobox({
     );
   }, [allOptions, search, recentIds]);
 
-  // Keep active option visible inside the scrollable listbox when using keyboard arrows
   useEffect(() => {
     if (!open) return;
     optionRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
@@ -242,7 +263,9 @@ export function CategoryCombobox({
     setOpen(false);
     onChange(option.id);
     requestAnimationFrame(() => {
-      triggerRef.current?.focus();
+      if (triggerRef.current?.isConnected) {
+        triggerRef.current.focus();
+      }
     });
   }
 
@@ -270,6 +293,7 @@ export function CategoryCombobox({
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <button
+        id={triggerId}
         ref={triggerRef}
         type="button"
         aria-label={ariaLabel}
@@ -300,7 +324,11 @@ export function CategoryCombobox({
       </button>
 
       {open && (
-        <div className="absolute right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs sm:min-w-64">
+        <div
+          className={`absolute right-0 left-0 z-40 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs sm:min-w-64 ${
+            openUpward ? "bottom-full mb-1.5" : "mt-1.5"
+          }`}
+        >
           <div className="border-b border-slate-100 p-2">
             <input
               ref={inputRef}
@@ -322,6 +350,8 @@ export function CategoryCombobox({
                   e.stopPropagation();
                   closeAndRestoreFocus();
                 } else if (e.key === "Tab") {
+                  // Synchronously return focus to trigger so browser Tab proceeds cleanly
+                  triggerRef.current?.focus();
                   setOpen(false);
                 } else if (e.key === "ArrowDown") {
                   e.preventDefault();

@@ -10,6 +10,8 @@ import {
   type ShoppingListEventDetail,
 } from "./list-sync";
 
+export const LAST_COMPARATOR_URL_KEY = "foodtrack:last-comparador-url";
+
 const NAV_ITEMS = [
   { href: "/", label: "Lista" },
   { href: "/comparador", label: "Comparador" },
@@ -19,7 +21,20 @@ const NAV_ITEMS = [
 export function NavBar() {
   const pathname = usePathname();
   const [listCount, setListCount] = useState<number>(0);
+  const [savedComparatorHref, setSavedComparatorHref] = useState("/comparador");
   const fetchedOnceRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = window.sessionStorage.getItem(LAST_COMPARATOR_URL_KEY);
+      if (saved && saved.startsWith("/comparador")) {
+        setSavedComparatorHref(saved);
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  }, [pathname]);
 
   const fetchListCount = useCallback(async () => {
     try {
@@ -98,10 +113,16 @@ export function NavBar() {
                 ? pathname === "/"
                 : pathname.startsWith(item.href);
 
+            // Preserve last Comparator query when returning from another tab; clicking active resets to clean /comparador
+            const linkHref =
+              item.href === "/comparador" && !active
+                ? savedComparatorHref
+                : item.href;
+
             return (
               <Link
                 key={item.href}
-                href={item.href}
+                href={linkHref}
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition sm:min-h-0 sm:rounded-lg sm:py-1.5 sm:text-sm sm:font-medium ${
                   active

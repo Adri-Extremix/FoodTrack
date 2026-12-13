@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useRef, useState, type FormEvent } from "react";
 import { FoodTrackLogoBadge } from "@/components/foodtrack-logo";
 import { sanitizeNextPath } from "@/lib/redirect";
 
 function PinForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const pinInputRef = useRef<HTMLInputElement>(null);
   const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +35,10 @@ function PinForm() {
           message = "No se pudo validar el PIN. Inténtalo de nuevo.";
         }
         setError(message);
+        requestAnimationFrame(() => {
+          pinInputRef.current?.focus();
+          pinInputRef.current?.select();
+        });
         return;
       }
 
@@ -63,8 +68,8 @@ function PinForm() {
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
         <div className="relative">
           <input
+            ref={pinInputRef}
             type={showPin ? "text" : "password"}
-            inputMode="numeric"
             autoComplete="current-password"
             aria-label="PIN de acceso"
             aria-describedby={error ? "pin-error pin-help" : "pin-help"}

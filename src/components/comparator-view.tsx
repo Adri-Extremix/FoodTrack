@@ -12,6 +12,7 @@ import {
   markPendingListDelete,
   notifyShoppingListChanged,
 } from "./list-sync";
+import { LAST_COMPARATOR_URL_KEY } from "./nav-bar";
 import { ProductCard } from "./product-card";
 
 type SortMode = "unit_price" | "price" | "frequent" | "recent" | "name";
@@ -23,6 +24,14 @@ const SORT_LABELS: Record<SortMode, string> = {
   frequent: "Más frecuentes",
   recent: "Últimos comprados",
   name: "Nombre (A-Z)",
+};
+
+const SORT_SHORT_LABELS: Record<SortMode, string> = {
+  unit_price: "€/kg o €/L",
+  price: "Precio total",
+  frequent: "Frecuentes",
+  recent: "Recientes",
+  name: "A-Z",
 };
 
 const VALID_SORTS = new Set<SortMode>(Object.keys(SORT_LABELS) as SortMode[]);
@@ -47,8 +56,10 @@ interface PendingListRemoval {
 
 interface RecentCategoryMove {
   product: ProductListItem;
+  previousIndex: number;
   categoryName: string;
   previousCategoryId: number;
+  wasRemovedByFilter: boolean;
   timerId: ReturnType<typeof setTimeout>;
 }
 
@@ -57,20 +68,21 @@ export function ComparatorView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // Single source of truth: URL searchParams drive filters so logo/tab/Back resets cleanly
   const urlQuery = searchParams.get("q")?.trim() ?? "";
   const supermarket = parseSupermarket(searchParams.get("supermarket"));
-  const categoryId = searchParams.get("categoryId") ?? "";
+  const rawCategoryId = searchParams.get("categoryId") ?? "";
   const onlyPromos = searchParams.get("onlyPromos") === "true";
   const sort = parseSort(searchParams.get("sort"));
 
   const [queryInput, setQueryInput] = useState(urlQuery);
   const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [showBackToSearch, setShowBackToSearch] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [catReloadTick, setCatReloadTick] = useState(0);
 
   const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -79,6 +91,7 @@ export function ComparatorView() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState("");
   const [pendingRemoval, setPendingRemoval] =
     useState<PendingListRemoval | null>(null);
   const [recentMove, setRecentMove] = useState<RecentCategoryMove | null>(null);
@@ -92,6 +105,27 @@ export function ComparatorView() {
     setPrevUrlQuery(urlQuery);
     setQueryInput(urlQuery);
   }
+
+  // Persist current /comparador?... URL so returning from Lista preserves context
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const qs = searchParams.toString();
+      const fullUrl = qs ? `${pathname}?${qs}` : pathname;
+      window.sessionStorage.setItem(LAST_COMPARATOR_URL_KEY, fullUrl);
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  }, [pathname, searchParams]);
+
+  // Show subtle mobile "↑ Buscar" button when scrolled down
+  useEffect(() => {
+    function onScroll() {
+      setShowBackToSearch(window.scrollY > 420);
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const updateUrl = useCallback(
     (patch: {
@@ -157,7 +191,6 @@ export function ComparatorView() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // Debounce user typing into URL query param without fighting external URL resets
   useEffect(() => {
     const trimmed = queryInput.trim();
     if (trimmed === urlQuery) return;
@@ -168,7 +201,6 @@ export function ComparatorView() {
     return () => clearTimeout(timer);
   }, [queryInput, urlQuery, updateUrl]);
 
-  // Load categories with explicit error/retry handling
   useEffect(() => {
     let cancelled = false;
     fetch("/api/categories")
@@ -180,6 +212,7 @@ export function ComparatorView() {
       .then((data: { items?: CategoryOption[] }) => {
         if (!cancelled) {
           setCategories(data.items ?? []);
+          setCategoriesLoaded(true);
           setCategoriesError(null);
         }
       })
@@ -197,7 +230,17 @@ export function ComparatorView() {
     };
   }, [reloadTick, catReloadTick]);
 
-  // Fetch initial page whenever filters change; abort any stale load-more request
+  // Validate categoryId against loaded categories to prevent contradictory filter counts
+  const parsedCategoryNum = rawCategoryId
+    ? Number.parseInt(rawCategoryId, 10)
+    : null;
+  const matchedCategory =
+    parsedCategoryNum !== null && Number.isFinite(parsedCategoryNum)
+      ? (categories.find((c) => c.id === parsedCategoryNum) ?? null)
+      : null;
+  const effectiveCategoryId =
+    categoriesLoaded && rawCategoryId && !matchedCategory ? "" : rawCategoryId;
+
   useEffect(() => {
     if (loadMoreControllerRef.current) {
       loadMoreControllerRef.current.abort();
@@ -209,7 +252,7 @@ export function ComparatorView() {
     const params = new URLSearchParams();
     if (urlQuery) params.set("q", urlQuery);
     if (supermarket) params.set("supermarket", supermarket);
-    if (categoryId) params.set("categoryId", categoryId);
+    if (effectiveCategoryId) params.set("categoryId", effectiveCategoryId);
     if (onlyPromos) params.set("onlyPromos", "true");
     params.set("sort", sort);
     params.set("limit", String(PAGE_STEP));
@@ -258,9 +301,8 @@ export function ComparatorView() {
     return () => {
       controller.abort();
     };
-  }, [urlQuery, supermarket, categoryId, onlyPromos, sort, reloadTick]);
+  }, [urlQuery, supermarket, effectiveCategoryId, onlyPromos, sort, reloadTick]);
 
-  // Re-sync inShoppingList flags when returning to the tab + flush pending removal on unload
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
@@ -333,7 +375,7 @@ export function ComparatorView() {
       const params = new URLSearchParams();
       if (urlQuery) params.set("q", urlQuery);
       if (supermarket) params.set("supermarket", supermarket);
-      if (categoryId) params.set("categoryId", categoryId);
+      if (effectiveCategoryId) params.set("categoryId", effectiveCategoryId);
       if (onlyPromos) params.set("onlyPromos", "true");
       params.set("sort", sort);
       params.set("limit", String(PAGE_STEP));
@@ -431,6 +473,7 @@ export function ComparatorView() {
         ),
       );
       notifyShoppingListChanged({ delta: -1 });
+      setLiveStatus(`${product.name} quitado de la lista`);
 
       const removal: PendingListRemoval = {
         productId: product.id,
@@ -447,7 +490,6 @@ export function ComparatorView() {
       return;
     }
 
-    // Re-adding an item currently in its 5s undo window simply cancels removal
     if (pendingRemovalRef.current?.productId === product.id) {
       undoListRemoval();
       return;
@@ -474,6 +516,7 @@ export function ComparatorView() {
       ),
     );
     notifyShoppingListChanged({ delta: 1 });
+    setLiveStatus(`${product.name} añadido a la lista`);
   }
 
   function undoListRemoval() {
@@ -495,6 +538,7 @@ export function ComparatorView() {
       ),
     );
     notifyShoppingListChanged({ delta: 1 });
+    setLiveStatus(`${active.productName} restaurado en la lista`);
   }
 
   async function handleChangeCategory(
@@ -515,13 +559,12 @@ export function ComparatorView() {
       categorySlug: string;
     };
 
-    const selectedCatNum = categoryId ? Number.parseInt(categoryId, 10) : null;
+    const previousIndex = products.findIndex((p) => p.id === product.id);
     const targetCatMeta = categories.find((c) => c.id === updated.categoryId);
     const matchesActiveFilter =
-      selectedCatNum === null ||
-      !Number.isFinite(selectedCatNum) ||
-      updated.categoryId === selectedCatNum ||
-      targetCatMeta?.parentId === selectedCatNum;
+      !matchedCategory ||
+      updated.categoryId === matchedCategory.id ||
+      targetCatMeta?.parentId === matchedCategory.id;
 
     setProducts((prev) => {
       if (!matchesActiveFilter) {
@@ -548,8 +591,10 @@ export function ComparatorView() {
     }
     const move: RecentCategoryMove = {
       product,
+      previousIndex: previousIndex === -1 ? 0 : previousIndex,
       categoryName: updated.categoryName,
       previousCategoryId: product.categoryId,
+      wasRemovedByFilter: !matchesActiveFilter,
       timerId: setTimeout(() => {
         recentMoveRef.current = null;
         setRecentMove(null);
@@ -576,7 +621,25 @@ export function ComparatorView() {
       if (!res.ok) {
         throw new Error("No se pudo deshacer el cambio de categoría.");
       }
-      setReloadTick((v) => v + 1);
+      // Restore in-place so loaded pagination is preserved
+      setProducts((prev) => {
+        if (active.wasRemovedByFilter) {
+          if (prev.some((item) => item.id === active.product.id)) return prev;
+          const copy = [...prev];
+          copy.splice(
+            Math.min(active.previousIndex, copy.length),
+            0,
+            active.product,
+          );
+          return copy;
+        }
+        return prev.map((item) =>
+          item.id === active.product.id ? active.product : item,
+        );
+      });
+      if (active.wasRemovedByFilter) {
+        setTotal((prev) => prev + 1);
+      }
     } catch (err) {
       setActionError(
         err instanceof Error
@@ -596,17 +659,11 @@ export function ComparatorView() {
     });
   }
 
-  const selectedCategoryNum = categoryId
-    ? Number.parseInt(categoryId, 10)
-    : null;
-  const activeCategoryName =
-    selectedCategoryNum !== null && Number.isFinite(selectedCategoryNum)
-      ? (categories.find((c) => c.id === selectedCategoryNum)?.name ?? null)
-      : null;
+  const activeCategoryName = matchedCategory?.name ?? null;
   const activeSecondaryFiltersCount =
-    (categoryId ? 1 : 0) + (sort !== "unit_price" ? 1 : 0);
+    (activeCategoryName ? 1 : 0) + (sort !== "unit_price" ? 1 : 0);
   const hasActiveFilters = Boolean(
-    queryInput.trim() || supermarket || categoryId || onlyPromos,
+    queryInput.trim() || supermarket || activeCategoryName || onlyPromos,
   );
   const remainingCount = Math.max(0, total - products.length);
   const isDev = process.env.NODE_ENV === "development";
@@ -614,6 +671,9 @@ export function ComparatorView() {
   return (
     <div className="space-y-5">
       <h1 className="sr-only">Comparador de precios de supermercados</h1>
+      <p className="sr-only" aria-live="polite">
+        {liveStatus}
+      </p>
 
       <section
         aria-label="Buscar y filtrar productos"
@@ -717,14 +777,14 @@ export function ComparatorView() {
             </button>
           </div>
 
-          {/* Mobile active-filter chips when secondary drawer is collapsed */}
           {!mobileFiltersOpen && activeSecondaryFiltersCount > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 sm:hidden">
               {activeCategoryName && (
                 <button
                   type="button"
+                  aria-label={`Quitar filtro de categoría: ${activeCategoryName}`}
                   onClick={() => updateUrl({ categoryId: "" })}
-                  className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-accent-border bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent-deep"
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-accent-border bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent-deep"
                 >
                   <span>Categoría: {activeCategoryName}</span>
                   <span aria-hidden="true">×</span>
@@ -733,8 +793,9 @@ export function ComparatorView() {
               {sort !== "unit_price" && (
                 <button
                   type="button"
+                  aria-label="Restablecer orden por €/kg o €/L"
                   onClick={() => updateUrl({ sort: "unit_price" })}
-                  className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700"
                 >
                   <span>Orden: {SORT_LABELS[sort]}</span>
                   <span aria-hidden="true">×</span>
@@ -750,12 +811,7 @@ export function ComparatorView() {
           >
             <CategoryCombobox
               categories={categories}
-              value={
-                selectedCategoryNum !== null &&
-                Number.isFinite(selectedCategoryNum)
-                  ? selectedCategoryNum
-                  : null
-              }
+              value={matchedCategory ? matchedCategory.id : null}
               onChange={(nextId) =>
                 updateUrl({ categoryId: nextId !== null ? String(nextId) : "" })
               }
@@ -817,6 +873,9 @@ export function ComparatorView() {
               : products.length < total
                 ? `Mostrando ${products.length} de ${total} productos`
                 : `${total} producto${total === 1 ? "" : "s"} encontrados`}
+          {!initialLoading && (
+            <span className="sm:hidden"> · {SORT_SHORT_LABELS[sort]}</span>
+          )}
         </span>
 
         {hasActiveFilters && !initialLoading && (
@@ -870,28 +929,27 @@ export function ComparatorView() {
       {initialLoading && products.length === 0 && (
         <section
           aria-hidden="true"
-          className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
         >
-          {Array.from({ length: 8 }).map((_, index) => (
+          {Array.from({ length: 6 }).map((_, index) => (
             <div
               key={index}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:p-3.5"
+              className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
             >
-              <div>
-                <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
-                <div className="mt-2 h-28 w-full animate-pulse rounded-xl bg-slate-100 sm:h-32" />
-                <div className="mt-2.5 space-y-1.5">
+              <div className="flex gap-3">
+                <div className="h-16 w-16 shrink-0 animate-pulse rounded-xl bg-slate-100" />
+                <div className="flex-1 space-y-2 py-0.5">
+                  <div className="h-4 w-20 animate-pulse rounded-full bg-slate-100" />
                   <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
-                  <div className="h-4 w-3/4 animate-pulse rounded bg-slate-100" />
-                  <div className="h-3 w-1/2 animate-pulse rounded bg-slate-100" />
+                  <div className="h-3 w-2/3 animate-pulse rounded bg-slate-100" />
                 </div>
               </div>
-              <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-2.5">
+              <div className="flex items-end justify-between border-t border-slate-100 pt-2.5">
                 <div className="space-y-1.5">
-                  <div className="h-5 w-14 animate-pulse rounded bg-slate-100" />
+                  <div className="h-5 w-16 animate-pulse rounded bg-slate-100" />
                   <div className="h-3 w-12 animate-pulse rounded bg-slate-100" />
                 </div>
-                <div className="h-9 w-16 animate-pulse rounded-xl bg-slate-100" />
+                <div className="h-9 w-20 animate-pulse rounded-xl bg-slate-100" />
               </div>
             </div>
           ))}
@@ -931,8 +989,9 @@ export function ComparatorView() {
 
       {products.length > 0 && (
         <>
+          <h2 className="sr-only">Resultados del comparador</h2>
           <section
-            className={`grid grid-cols-2 gap-2.5 transition-opacity sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 ${
+            className={`grid grid-cols-1 gap-3 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${
               isFetching ? "opacity-60" : "opacity-100"
             }`}
           >
@@ -967,6 +1026,20 @@ export function ComparatorView() {
             </div>
           )}
         </>
+      )}
+
+      {showBackToSearch && !pendingRemoval && !recentMove && !actionError && (
+        <button
+          type="button"
+          onClick={() => {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            searchInputRef.current?.focus();
+          }}
+          className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 shadow-xs transition hover:bg-slate-50 sm:hidden"
+        >
+          <span aria-hidden="true">↑</span>
+          <span>Buscar</span>
+        </button>
       )}
 
       {(pendingRemoval || recentMove || actionError) && (

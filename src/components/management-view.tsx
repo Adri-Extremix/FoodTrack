@@ -43,11 +43,9 @@ interface RecentMove {
 
 function InboxThumbnail({
   imageUrl,
-  name,
   initials,
 }: {
   imageUrl: string | null;
-  name: string;
   initials: string;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -59,13 +57,16 @@ function InboxThumbnail({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={imageUrl}
-          alt={name}
+          alt=""
           loading="lazy"
           onError={() => setFailedUrl(imageUrl)}
           className="h-full w-full object-contain p-0.5"
         />
       ) : (
-        <span className="text-[11px] font-semibold text-slate-500">
+        <span
+          aria-hidden="true"
+          className="text-[11px] font-semibold text-slate-500"
+        >
           {initials}
         </span>
       )}
@@ -99,6 +100,7 @@ export function ManagementView() {
   const [inboxReloadTick, setInboxReloadTick] = useState(0);
 
   const recentMoveRef = useRef<RecentMove | null>(null);
+  const inboxHeadingRef = useRef<HTMLHeadingElement>(null);
 
   // Clean up undo toast timer ONLY on component unmount (not on filter changes)
   useEffect(() => {
@@ -279,8 +281,24 @@ export function ManagementView() {
       }
 
       const targetCategory = categories.find((c) => c.id === categoryId);
+      const currentIndex = uncategorized.findIndex((p) => p.id === product.id);
+      const nextProduct =
+        currentIndex >= 0
+          ? (uncategorized[currentIndex + 1] ??
+            uncategorized[currentIndex - 1] ??
+            null)
+          : null;
+
       setUncategorized((prev) => prev.filter((p) => p.id !== product.id));
       setUncategorizedTotal((prev) => Math.max(0, prev - 1));
+
+      requestAnimationFrame(() => {
+        if (nextProduct) {
+          document.getElementById(`inbox-cat-${nextProduct.id}`)?.focus();
+        } else {
+          inboxHeadingRef.current?.focus();
+        }
+      });
 
       if (recentMoveRef.current) {
         clearTimeout(recentMoveRef.current.timerId);
@@ -434,21 +452,38 @@ export function ManagementView() {
       {syncWarnings.length > 0 && (
         <div
           role="alert"
-          className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
         >
-          <p className="font-semibold">Aviso de actualización del catálogo</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4">
-            {syncWarnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
+          <div>
+            <p className="font-semibold">Aviso de actualización del catálogo</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+              {syncWarnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-[11px] text-amber-800">
+              Las actualizaciones automáticas se reintentan cada lunes y
+              viernes.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOverviewReloadTick((v) => v + 1)}
+            className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
+          >
+            Comprobar de nuevo
+          </button>
         </div>
       )}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
         <div className="mb-3 flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold text-slate-900">
+            <h2
+              ref={inboxHeadingRef}
+              tabIndex={-1}
+              className="text-base font-bold text-slate-900 focus:outline-none"
+            >
               Bandeja &ldquo;Sin clasificar (Otros)&rdquo;
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
@@ -456,21 +491,47 @@ export function ManagementView() {
               automáticas.
             </p>
           </div>
-          <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700">
+          <span
+            aria-label={
+              inboxLoading
+                ? "Cargando productos sin clasificar"
+                : `${uncategorizedTotal} productos sin clasificar`
+            }
+            className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700"
+          >
             {inboxLoading ? "…" : uncategorizedTotal}
           </span>
         </div>
 
         {!noCatalogYet && (
           <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <input
-              type="search"
-              aria-label="Filtrar productos sin clasificar"
-              value={inboxQuery}
-              onChange={(e) => setInboxQuery(e.target.value)}
-              placeholder="Buscar en bandeja..."
-              className="min-h-10 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-500 focus:border-slate-900 focus:bg-white sm:min-h-9"
-            />
+            <div className="relative flex-1">
+              <input
+                type="text"
+                inputMode="search"
+                aria-label="Filtrar productos sin clasificar"
+                value={inboxQuery}
+                onChange={(e) => setInboxQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && inboxQuery) {
+                    e.preventDefault();
+                    setInboxQuery("");
+                  }
+                }}
+                placeholder="Buscar en bandeja..."
+                className="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 py-1.5 pr-9 pl-3 text-xs text-slate-900 placeholder:text-slate-500 focus:border-slate-900 focus:bg-white sm:min-h-9"
+              />
+              {inboxQuery && (
+                <button
+                  type="button"
+                  aria-label="Limpiar búsqueda en bandeja"
+                  onClick={() => setInboxQuery("")}
+                  className="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-sm font-semibold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
+                >
+                  ×
+                </button>
+              )}
+            </div>
             <div
               role="group"
               aria-label="Filtrar bandeja por supermercado"
@@ -559,7 +620,6 @@ export function ManagementView() {
                     <div className="flex min-w-0 items-start gap-3">
                       <InboxThumbnail
                         imageUrl={product.imageUrl}
-                        name={product.name}
                         initials={meta.label.slice(0, 2).toUpperCase()}
                       />
                       <div className="min-w-0">
@@ -602,6 +662,7 @@ export function ManagementView() {
                     </div>
 
                     <CategoryCombobox
+                      triggerId={`inbox-cat-${product.id}`}
                       categories={categories}
                       value={null}
                       onChange={(id) => void assignCategory(product, id)}
@@ -715,7 +776,7 @@ export function ManagementView() {
                     <th className="py-2 pr-3">Estado</th>
                     <th className="py-2 pr-3 text-right">Revisados</th>
                     <th className="py-2 pr-3 text-right">Nuevos</th>
-                    <th className="py-2 pr-3 text-right">Act.</th>
+                    <th className="py-2 pr-3 text-right">Actualizados</th>
                     <th className="py-2 text-right">Fecha y duración</th>
                   </tr>
                 </thead>
