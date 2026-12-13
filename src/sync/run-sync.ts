@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { CollectedCategory, SupermarketCollector } from "@/collectors/types";
 import type { Database } from "@/db";
 import {
@@ -11,11 +11,21 @@ import {
 import { classifyProductByRules } from "@/domain/category-rules";
 import type { CategorySource } from "@/domain/types";
 
+const BATCH_SIZE = 250;
+
 export interface SyncSummary {
   supermarket: string;
   itemsProcessed: number;
   itemsCreated: number;
   itemsUpdated: number;
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    result.push(items.slice(i, i + size));
+  }
+  return result;
 }
 
 function toFixedPrice(value: number | null): string | null {
@@ -57,20 +67,22 @@ async function syncMercadonaCategories(
   const roots = collected.filter((c) => c.parentExternalId === null);
   const children = collected.filter((c) => c.parentExternalId !== null);
 
-  for (const root of roots) {
+  for (const batch of chunk(roots, BATCH_SIZE)) {
     await db
       .insert(categories)
-      .values({
-        slug: root.slug,
-        name: root.name,
-        externalMercadonaId: root.externalId,
-        parentId: null,
-      })
+      .values(
+        batch.map((root) => ({
+          slug: root.slug,
+          name: root.name,
+          externalMercadonaId: root.externalId,
+          parentId: null,
+        })),
+      )
       .onConflictDoUpdate({
         target: categories.externalMercadonaId,
         set: {
-          name: root.name,
-          slug: root.slug,
+          name: sql`excluded.name`,
+          slug: sql`excluded.slug`,
         },
       });
   }
@@ -89,26 +101,26 @@ async function syncMercadonaCategories(
     }
   }
 
-  for (const child of children) {
-    const parentId =
-      child.parentExternalId !== null
-        ? (externalToId.get(child.parentExternalId) ?? null)
-        : null;
-
+  for (const batch of chunk(children, BATCH_SIZE)) {
     await db
       .insert(categories)
-      .values({
-        slug: child.slug,
-        name: child.name,
-        externalMercadonaId: child.externalId,
-        parentId,
-      })
+      .values(
+        batch.map((child) => ({
+          slug: child.slug,
+          name: child.name,
+          externalMercadonaId: child.externalId,
+          parentId:
+            child.parentExternalId !== null
+              ? (externalToId.get(child.parentExternalId) ?? null)
+              : null,
+        })),
+      )
       .onConflictDoUpdate({
         target: categories.externalMercadonaId,
         set: {
-          name: child.name,
-          slug: child.slug,
-          parentId,
+          name: sql`excluded.name`,
+          slug: sql`excluded.slug`,
+          parentId: sql`excluded.parent_id`,
         },
       });
   }
@@ -156,49 +168,58 @@ export async function syncSupermarket(
     }
     const availableSlugs = new Set(slugToId.keys());
 
+    // Preload existing products and current prices for this supermarket in one query
+    const existingRows = await db
+      .select({
+        id: products.id,
+        externalId: products.externalId,
+        regularPrice: productPrices.regularPrice,
+        promoPrice: productPrices.promoPrice,
+      })
+      .from(products)
+      .leftJoin(productPrices, eq(productPrices.productId, products.id))
+      .where(eq(products.supermarket, collector.supermarket));
+
+    const existingByExternalId = new Map<
+      string,
+      { id: string; regularPrice: string | null; promoPrice: string | null }
+    >();
+    for (const row of existingRows) {
+      existingByExternalId.set(row.externalId, {
+        id: row.id,
+        regularPrice: row.regularPrice,
+        promoPrice: row.promoPrice,
+      });
+    }
+
+    // Deduplicate by externalId so PostgreSQL ON CONFLICT DO UPDATE never hits the same row twice in a batch
+    const dedupedProducts = Array.from(
+      new Map(collected.products.map((item) => [item.externalId, item])).values(),
+    );
+
     const now = new Date();
 
-    for (const item of collected.products) {
-      itemsProcessed += 1;
+    for (const batch of chunk(dedupedProducts, BATCH_SIZE)) {
+      const productValues = batch.map((item) => {
+        let resolvedCategoryId = otrosCategoryId;
+        let resolvedCategorySource: CategorySource = "rules";
 
-      let resolvedCategoryId = otrosCategoryId;
-      let resolvedCategorySource: CategorySource = "rules";
+        if (
+          item.providerCategoryExternalId !== null &&
+          externalToId.has(item.providerCategoryExternalId)
+        ) {
+          resolvedCategoryId = externalToId.get(item.providerCategoryExternalId)!;
+          resolvedCategorySource = "provider";
+        } else {
+          const matchedSlug = classifyProductByRules(
+            { name: item.name, hint: item.providerCategoryHint },
+            availableSlugs,
+          );
+          resolvedCategoryId = slugToId.get(matchedSlug) ?? otrosCategoryId;
+          resolvedCategorySource = "rules";
+        }
 
-      if (
-        item.providerCategoryExternalId !== null &&
-        externalToId.has(item.providerCategoryExternalId)
-      ) {
-        resolvedCategoryId = externalToId.get(item.providerCategoryExternalId)!;
-        resolvedCategorySource = "provider";
-      } else {
-        const matchedSlug = classifyProductByRules(
-          { name: item.name, hint: item.providerCategoryHint },
-          availableSlugs,
-        );
-        resolvedCategoryId = slugToId.get(matchedSlug) ?? otrosCategoryId;
-        resolvedCategorySource = "rules";
-      }
-
-      const [existing] = await db
-        .select({
-          id: products.id,
-          regularPrice: productPrices.regularPrice,
-          promoPrice: productPrices.promoPrice,
-        })
-        .from(products)
-        .leftJoin(productPrices, eq(productPrices.productId, products.id))
-        .where(
-          and(
-            eq(products.supermarket, item.supermarket),
-            eq(products.externalId, item.externalId),
-          ),
-        )
-        .limit(1);
-
-      // Upsert product while strictly preserving manual category assignments
-      const [upserted] = await db
-        .insert(products)
-        .values({
+        return {
           supermarket: item.supermarket,
           externalId: item.externalId,
           name: item.name,
@@ -211,68 +232,111 @@ export async function syncSupermarket(
           categoryId: resolvedCategoryId,
           categorySource: resolvedCategorySource,
           lastSeenAt: now,
-        })
+        };
+      });
+
+      // Batch upsert products while strictly preserving manual category assignments
+      const upsertedRows = await db
+        .insert(products)
+        .values(productValues)
         .onConflictDoUpdate({
           target: [products.supermarket, products.externalId],
           set: {
-            name: item.name,
-            brand: item.brand,
-            imageUrl: item.imageUrl,
-            productUrl: item.productUrl,
-            packagingText: item.packagingText,
-            unitQuantity: toFixedQuantity(item.unitQuantity),
-            unitType: item.unitType,
-            categoryId: sql`CASE WHEN ${products.categorySource} = 'manual' THEN ${products.categoryId} ELSE ${resolvedCategoryId} END`,
-            categorySource: sql`CASE WHEN ${products.categorySource} = 'manual' THEN ${products.categorySource} ELSE ${resolvedCategorySource}::category_source END`,
-            lastSeenAt: now,
+            name: sql`excluded.name`,
+            brand: sql`excluded.brand`,
+            imageUrl: sql`excluded.image_url`,
+            productUrl: sql`excluded.product_url`,
+            packagingText: sql`excluded.packaging_text`,
+            unitQuantity: sql`excluded.unit_quantity`,
+            unitType: sql`excluded.unit_type`,
+            categoryId: sql`CASE WHEN ${products.categorySource} = 'manual' THEN ${products.categoryId} ELSE excluded.category_id END`,
+            categorySource: sql`CASE WHEN ${products.categorySource} = 'manual' THEN ${products.categorySource} ELSE excluded.category_source END`,
+            lastSeenAt: sql`excluded.last_seen_at`,
           },
         })
-        .returning({ id: products.id });
+        .returning({ id: products.id, externalId: products.externalId });
 
-      const nextRegular = toFixedPrice(item.regularPrice);
-      const nextPromo = toFixedPrice(item.promoPrice);
+      const idByExternalId = new Map<string, string>();
+      for (const row of upsertedRows) {
+        idByExternalId.set(row.externalId, row.id);
+      }
 
-      const priceChanged =
-        !existing ||
-        existing.regularPrice !== nextRegular ||
-        existing.promoPrice !== nextPromo;
+      const priceValues: Array<{
+        productId: string;
+        regularPrice: string | null;
+        promoPrice: string | null;
+        promoValidFrom: Date | null;
+        promoValidUntil: Date | null;
+        isEstimated: boolean;
+        updatedAt: Date;
+      }> = [];
 
-      await db
-        .insert(productPrices)
-        .values({
-          productId: upserted.id,
+      const historyValues: Array<{
+        productId: string;
+        regularPrice: string | null;
+        promoPrice: string | null;
+        recordedAt: Date;
+      }> = [];
+
+      for (const item of batch) {
+        const productId = idByExternalId.get(item.externalId);
+        if (!productId) continue;
+
+        const existing = existingByExternalId.get(item.externalId);
+        const nextRegular = toFixedPrice(item.regularPrice);
+        const nextPromo = toFixedPrice(item.promoPrice);
+
+        const priceChanged =
+          !existing ||
+          existing.regularPrice !== nextRegular ||
+          existing.promoPrice !== nextPromo;
+
+        priceValues.push({
+          productId,
           regularPrice: nextRegular,
           promoPrice: nextPromo,
           promoValidFrom: item.promoValidFrom,
           promoValidUntil: item.promoValidUntil,
           isEstimated: false,
           updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: productPrices.productId,
-          set: {
+        });
+
+        if (priceChanged) {
+          historyValues.push({
+            productId,
             regularPrice: nextRegular,
             promoPrice: nextPromo,
-            promoValidFrom: item.promoValidFrom,
-            promoValidUntil: item.promoValidUntil,
-            isEstimated: false,
-            updatedAt: now,
-          },
-        });
+            recordedAt: now,
+          });
+        }
 
-      if (priceChanged) {
-        await db.insert(priceHistory).values({
-          productId: upserted.id,
-          regularPrice: nextRegular,
-          promoPrice: nextPromo,
-          recordedAt: now,
-        });
+        itemsProcessed += 1;
+        if (existing) {
+          itemsUpdated += 1;
+        } else {
+          itemsCreated += 1;
+        }
       }
 
-      if (existing) {
-        itemsUpdated += 1;
-      } else {
-        itemsCreated += 1;
+      if (priceValues.length > 0) {
+        await db
+          .insert(productPrices)
+          .values(priceValues)
+          .onConflictDoUpdate({
+            target: productPrices.productId,
+            set: {
+              regularPrice: sql`excluded.regular_price`,
+              promoPrice: sql`excluded.promo_price`,
+              promoValidFrom: sql`excluded.promo_valid_from`,
+              promoValidUntil: sql`excluded.promo_valid_until`,
+              isEstimated: sql`excluded.is_estimated`,
+              updatedAt: sql`excluded.updated_at`,
+            },
+          });
+      }
+
+      if (historyValues.length > 0) {
+        await db.insert(priceHistory).values(historyValues);
       }
     }
 

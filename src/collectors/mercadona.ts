@@ -157,19 +157,33 @@ export function parseMercadonaCategoryDetail(
   return products;
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, {
-    headers: {
-      Accept: "application/json",
-      "User-Agent": "FoodTrack/1.0 (personal price comparator)",
-    },
-  });
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
-  if (!response.ok) {
+async function fetchJson<T>(url: string, maxRetries = 2): Promise<T> {
+  let attempt = 0;
+
+  while (true) {
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "FoodTrack/1.0 (personal price comparator)",
+      },
+    });
+
+    if (response.ok) {
+      return (await response.json()) as T;
+    }
+
+    if ((response.status === 429 || response.status === 403) && attempt < maxRetries) {
+      attempt += 1;
+      await sleep(attempt * 3000);
+      continue;
+    }
+
     throw new Error(`Mercadona API request failed (${response.status}): ${url}`);
   }
-
-  return (await response.json()) as T;
 }
 
 export class MercadonaCollector implements SupermarketCollector {
@@ -177,7 +191,8 @@ export class MercadonaCollector implements SupermarketCollector {
 
   constructor(
     private readonly warehouse: string = process.env.MERCADONA_WAREHOUSE ?? "mad1",
-    private readonly concurrency: number = 4,
+    private readonly concurrency: number = 1,
+    private readonly delayMs: number = 350,
   ) {}
 
   async collect() {
@@ -189,6 +204,10 @@ export class MercadonaCollector implements SupermarketCollector {
     const byExternalId = new Map<string, CollectedProduct>();
 
     for (let i = 0; i < leafCategories.length; i += this.concurrency) {
+      if (i > 0 && this.delayMs > 0) {
+        await sleep(this.delayMs);
+      }
+
       const batch = leafCategories.slice(i, i + this.concurrency);
       const batchResults = await Promise.all(
         batch.map(async (cat) => {
