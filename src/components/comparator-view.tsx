@@ -93,7 +93,9 @@ export function ComparatorView() {
 
       const nextStr = next.toString();
       if (nextStr !== searchParams.toString()) {
-        router.replace(nextStr ? `/?${nextStr}` : "/", { scroll: false });
+        router.replace(nextStr ? `/comparador?${nextStr}` : "/comparador", {
+          scroll: false,
+        });
       }
     },
     [router, searchParams],
@@ -262,7 +264,7 @@ export function ComparatorView() {
   function clearFilters() {
     setQueryInput("");
     setLimit(PAGE_STEP);
-    router.replace("/", { scroll: false });
+    router.replace("/comparador", { scroll: false });
   }
 
   const hasActiveFilters = Boolean(

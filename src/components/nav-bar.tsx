@@ -7,8 +7,8 @@ import { FoodTrackLogo } from "./foodtrack-logo";
 import { SHOPPING_LIST_EVENT } from "./list-sync";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Comparador" },
-  { href: "/lista", label: "Lista" },
+  { href: "/", label: "Lista" },
+  { href: "/comparador", label: "Comparador" },
   { href: "/gestion", label: "Gestión" },
 ];
 
@@ -34,11 +34,11 @@ export function NavBar() {
   useEffect(() => {
     if (pathname === "/pin") return;
 
-    // Avoid duplicating ShoppingListView's own fetch when landing directly on /lista
-    if (!fetchedOnceRef.current && pathname !== "/lista") {
+    // Avoid duplicating ShoppingListView's own fetch when landing directly on /
+    if (!fetchedOnceRef.current && pathname !== "/") {
       fetchedOnceRef.current = true;
       void fetchListCount();
-    } else if (pathname === "/lista") {
+    } else if (pathname === "/") {
       fetchedOnceRef.current = true;
     }
 
@@ -52,7 +52,7 @@ export function NavBar() {
     };
 
     const onVisibility = () => {
-      if (document.visibilityState === "visible" && pathname !== "/lista") {
+      if (document.visibilityState === "visible" && pathname !== "/") {
         void fetchListCount();
       }
     };
@@ -102,7 +102,7 @@ export function NavBar() {
                 }`}
               >
                 <span>{item.label}</span>
-                {item.href === "/lista" && listCount > 0 && (
+                {item.href === "/" && listCount > 0 && (
                   <span
                     aria-label={`${listCount} pendientes`}
                     className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none ${

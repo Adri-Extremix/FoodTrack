@@ -14,8 +14,8 @@ Personal supermarket price comparator for **Mercadona** and **Lidl** (Spain), bu
   - `LidlCollector`: paginates Lidl's in-store search API (`/q/api/search`, `LIDL_SEARCH_URL`), filters to food items, skips Lidl-Plus-only items without a general price, and stores `oldPrice` + validity dates.
   - `run-sync.ts`: upserts products without overwriting manual categories (`category_source = 'manual'`), logs `sync_runs`, and writes `price_history` only on price changes.
 - **UI views:**
-  - `/` — Search & Comparator (accent-insensitive across name, brand, and category; sort by €/kg or €/L, total price, most frequent, recently purchased; inline category reassignment).
-  - `/lista` — Shared household shopping list grouped by supermarket with estimated subtotals, notes, and purchase-frequency tracking on check.
+  - `/` — Shared household shopping list grouped by supermarket with estimated subtotals, notes, and purchase-frequency tracking on check (`/lista` redirects to `/`).
+  - `/comparador` — Search & Comparator (accent-insensitive across name, brand, and category; sort by €/kg or €/L, total price, most frequent, recently purchased; inline category reassignment).
   - `/gestion` — Uncategorized (`Otros`) inbox for 1-click reclassification + cron sync status.
   - `/pin` — Optional shared household PIN gate (`APP_ACCESS_PIN`).
 

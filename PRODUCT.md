@@ -32,11 +32,11 @@ Unlike generic shopping list apps or single-chain store apps, FoodTrack normaliz
 ## Capabilities and Constraints
 
 - **Confirmed capabilities:**
-  - Accent-insensitive search across product name, brand, and category (`/`), with supermarket, category, and active-promo filters.
+  - Accent-insensitive search across product name, brand, and category (`/comparador`), with supermarket, category, and active-promo filters.
   - Sorting by unit price (€/kg or €/L), total price, purchase frequency (`purchaseCount`), recency (`lastPurchasedAt`), and name.
   - Canonical Mercadona category tree used to classify Lidl products; uncategorized items land in `Otros` and can be reassigned inline or via the `/gestion` inbox with `categorySource = 'manual'`, which syncs never overwrite.
   - Two-price model (active weekly promo price during `[promoValidFrom, promoValidUntil]`, falling back to `regularPrice` flagged as estimated once expired). Lidl-Plus-only prices without a general price are excluded.
-  - Shared household shopping list (`/lista`) grouped by supermarket with estimated subtotals, optional free-text notes, and purchase-frequency tracking on check. Quantities are intentionally omitted from list items (captured in notes if needed).
+  - Shared household shopping list (`/`, with `/lista` redirecting to `/`) grouped by supermarket with estimated subtotals, optional free-text notes, and purchase-frequency tracking on check. Quantities are intentionally omitted from list items (captured in notes if needed).
   - Sync run visibility and uncategorized-item triage (`/gestion`), plus optional household PIN gate (`/pin`).
 - **Durable constraints:**
   - **€0/month operating budget:** Must stay within free-tier hosting, database, and scheduled sync limits (currently Vercel Hobby, Neon PostgreSQL, and GitHub Actions).
@@ -54,7 +54,7 @@ Unlike generic shopping list apps or single-chain store apps, FoodTrack normaliz
 ## Evidence on Hand
 
 - Live data collectors and catalog sync for Mercadona (`src/collectors/mercadona.ts`) and Lidl (`src/collectors/lidl.ts`), verified against live endpoints.
-- Working Next.js 16 web app with Comparator (`/`), Shared Shopping List (`/lista`), Management (`/gestion`), and PIN gate (`/pin`).
+- Working Next.js 16 web app with Shared Shopping List (`/`), Comparator (`/comparador`), Management (`/gestion`), and PIN gate (`/pin`).
 - Data model documentation (`docs/diagrams/data-model.png`) and MVP specification (`odd/tasks/foodtrack-mvp.md`).
 - **Absences not to fabricate:** No external user testimonials, third-party price benchmarks, multi-household usage metrics, or custom brand photography/logo assets beyond the existing text mark.
 

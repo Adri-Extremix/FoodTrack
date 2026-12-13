@@ -558,6 +558,15 @@ export function ShoppingListView() {
               </button>
             </div>
           )}
+
+          {items.length > 0 && !confirmClear && (
+            <Link
+              href="/comparador"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:translate-y-px sm:min-h-9"
+            >
+              + Añadir
+            </Link>
+          )}
         </div>
       </div>
 
@@ -603,8 +612,8 @@ export function ShoppingListView() {
             Tu lista está vacía. Añade productos desde el Comparador.
           </p>
           <Link
-            href="/"
-            className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 sm:min-h-9"
+            href="/comparador"
+            className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:translate-y-px sm:min-h-9"
           >
             Ir al Comparador
           </Link>

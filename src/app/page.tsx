@@ -1,16 +1,5 @@
-import { Suspense } from "react";
-import { ComparatorView } from "@/components/comparator-view";
+import { ShoppingListView } from "@/components/shopping-list-view";
 
 export default function HomePage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
-          Cargando comparador...
-        </div>
-      }
-    >
-      <ComparatorView />
-    </Suspense>
-  );
+  return <ShoppingListView />;
 }

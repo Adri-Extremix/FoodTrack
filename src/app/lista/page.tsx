@@ -1,5 +1,5 @@
-import { ShoppingListView } from "@/components/shopping-list-view";
+import { redirect } from "next/navigation";
 
-export default function ShoppingListPage() {
-  return <ShoppingListView />;
+export default function LegacyShoppingListPage() {
+  redirect("/");
 }

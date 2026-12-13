@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FoodTrack — Comparador de supermercados",
+  title: "FoodTrack — Lista de la compra y comparador",
   description:
-    "Compara precios por kg/L entre Mercadona y Lidl y gestiona tu lista de la compra compartida.",
+    "Gestiona tu lista de la compra compartida y compara precios por kg/L entre Mercadona y Lidl.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
