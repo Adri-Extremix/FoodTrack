@@ -37,6 +37,7 @@ export function ProductCard({
 }: ProductCardProps) {
   const [busyList, setBusyList] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuAlignLeft, setMenuAlignLeft] = useState(false);
   const [editingCategory, setEditingCategory] = useState(false);
   const [busyCategory, setBusyCategory] = useState(false);
   const [expandedTitle, setExpandedTitle] = useState(false);
@@ -138,101 +139,110 @@ export function ProductCard({
   return (
     <article className="group relative flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 shadow-xs transition hover:border-slate-300 sm:p-3.5">
       <div className="flex min-w-0 flex-col">
-        <div className="flex items-center justify-between gap-1.5">
+        <div
+          ref={menuContainerRef}
+          className="relative flex items-center justify-between gap-1.5"
+        >
           <SupermarketMark supermarket={product.supermarket} />
 
-          <div ref={menuContainerRef} className="relative">
-            <button
-              ref={menuTriggerRef}
-              type="button"
-              aria-label={`Más opciones para ${product.name}`}
-              aria-haspopup="menu"
-              aria-controls={menuId}
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((v) => !v)}
-              className="-mr-1.5 -my-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 sm:min-h-8 sm:min-w-8"
+          <button
+            ref={menuTriggerRef}
+            type="button"
+            aria-label={`Más opciones para ${product.name}`}
+            aria-haspopup="menu"
+            aria-controls={menuId}
+            aria-expanded={menuOpen}
+            onClick={() => {
+              if (!menuOpen) {
+                const rect = menuTriggerRef.current?.getBoundingClientRect();
+                setMenuAlignLeft(Boolean(rect && rect.right - 208 < 16));
+              }
+              setMenuOpen((v) => !v);
+            }}
+            className="-mr-1.5 -my-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 sm:min-h-8 sm:min-w-8"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              fill="currentColor"
+              className="h-4 w-4"
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-                className="h-4 w-4"
-              >
-                <circle cx="3" cy="8" r="1.35" />
-                <circle cx="8" cy="8" r="1.35" />
-                <circle cx="13" cy="8" r="1.35" />
-              </svg>
-            </button>
+              <circle cx="3" cy="8" r="1.35" />
+              <circle cx="8" cy="8" r="1.35" />
+              <circle cx="13" cy="8" r="1.35" />
+            </svg>
+          </button>
 
-            {menuOpen && (
-              <div
-                id={menuId}
-                role="menu"
-                aria-label={`Opciones de ${product.name}`}
-                className="absolute top-10 right-0 z-20 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs sm:top-8"
-              >
-                <div className="border-b border-slate-100 px-2.5 py-1.5">
-                  <p className="truncate text-[11px] font-medium text-slate-600">
-                    {product.categoryName}
-                  </p>
-                  {product.categorySource === "manual" && (
-                    <span className="mt-0.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                      Categoría manual
-                    </span>
-                  )}
-                </div>
+          {menuOpen && (
+            <div
+              id={menuId}
+              role="menu"
+              aria-label={`Opciones de ${product.name}`}
+              className={`absolute top-10 z-20 w-52 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs sm:top-8 ${
+                menuAlignLeft ? "left-0" : "right-0"
+              }`}
+            >
+              <div className="border-b border-slate-100 px-2.5 py-1.5">
+                <p className="truncate text-[11px] font-medium text-slate-600">
+                  {product.categoryName}
+                </p>
+                {product.categorySource === "manual" && (
+                  <span className="mt-0.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                    Categoría manual
+                  </span>
+                )}
+              </div>
 
-                <div className="mt-1 space-y-0.5">
-                  {onFilterCategory && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onFilterCategory(product.categoryId);
-                      }}
-                      className="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:min-h-0"
-                    >
-                      <span>Filtrar por categoría</span>
-                    </button>
-                  )}
-
+              <div className="mt-1 space-y-0.5">
+                {onFilterCategory && (
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
-                      setCardError(null);
-                      setEditingCategory(true);
+                      onFilterCategory(product.categoryId);
                     }}
                     className="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:min-h-0"
                   >
-                    <span>Cambiar categoría</span>
+                    <span>Filtrar por categoría</span>
                   </button>
+                )}
 
-                  {product.productUrl && (
-                    <a
-                      href={product.productUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      role="menuitem"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex min-h-10 w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:min-h-0"
-                    >
-                      <span>Ver en {meta.label}</span>
-                      <span aria-hidden="true" className="text-slate-500">
-                        ↗
-                      </span>
-                      <span className="sr-only">
-                        {" "}
-                        (abre en una nueva pestaña)
-                      </span>
-                    </a>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setCardError(null);
+                    setEditingCategory(true);
+                  }}
+                  className="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:min-h-0"
+                >
+                  <span>Cambiar categoría</span>
+                </button>
+
+                {product.productUrl && (
+                  <a
+                    href={product.productUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex min-h-10 w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:min-h-0"
+                  >
+                    <span>Ver en {meta.label}</span>
+                    <span aria-hidden="true" className="text-slate-500">
+                      ↗
+                    </span>
+                    <span className="sr-only">
+                      {" "}
+                      (abre en una nueva pestaña)
+                    </span>
+                  </a>
+                )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         <div
@@ -271,8 +281,12 @@ export function ProductCard({
             )}
             {product.isEstimated && <EstimatedBadge />}
             {product.purchaseCount > 0 && (
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                ×{product.purchaseCount}
+              <span
+                title={`Comprado ${product.purchaseCount} ${product.purchaseCount === 1 ? "vez" : "veces"}`}
+                aria-label={`Comprado ${product.purchaseCount} ${product.purchaseCount === 1 ? "vez" : "veces"}`}
+                className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+              >
+                Comprado ×{product.purchaseCount}
               </span>
             )}
           </div>
@@ -309,39 +323,49 @@ export function ProductCard({
       </div>
 
       {editingCategory && (
-        <div
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              closeCategoryEditor();
-            }
-          }}
-          className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5"
-        >
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-slate-600">
-              {product.categorySource === "manual"
-                ? "Categoría manual:"
-                : "Mover a categoría:"}
-            </span>
-            <button
-              type="button"
-              onClick={closeCategoryEditor}
-              className="inline-flex min-h-8 shrink-0 cursor-pointer items-center rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-200 hover:text-slate-900"
-            >
-              Cancelar
-            </button>
-          </div>
-          <CategoryCombobox
-            categories={categories}
-            value={product.categoryId}
-            onChange={(id) => void handleCategorySelect(id)}
-            placeholder="Elegir categoría..."
-            ariaLabel={`Categoría para ${product.name}`}
-            disabled={busyCategory}
-            error={categoriesError}
-            onRetryLoad={onRetryCategories}
+        <>
+          <div
+            aria-hidden="true"
+            onClick={closeCategoryEditor}
+            className="fixed inset-0 z-40 bg-slate-900/20 sm:hidden"
           />
-        </div>
+          <div
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                closeCategoryEditor();
+              }
+            }}
+            className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:static sm:mt-2.5 sm:rounded-xl sm:bg-slate-50 sm:p-2.5"
+          >
+            <p className="mb-1 truncate text-xs font-semibold text-slate-900 sm:hidden">
+              {product.name}
+            </p>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-slate-600">
+                {product.categorySource === "manual"
+                  ? "Categoría manual:"
+                  : "Mover a categoría:"}
+              </span>
+              <button
+                type="button"
+                onClick={closeCategoryEditor}
+                className="inline-flex min-h-10 shrink-0 cursor-pointer items-center rounded-lg px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-200 hover:text-slate-900 sm:min-h-8 sm:px-2 sm:text-[11px]"
+              >
+                Cancelar
+              </button>
+            </div>
+            <CategoryCombobox
+              categories={categories}
+              value={product.categoryId}
+              onChange={(id) => void handleCategorySelect(id)}
+              placeholder="Elegir categoría..."
+              ariaLabel={`Categoría para ${product.name}`}
+              disabled={busyCategory}
+              error={categoriesError}
+              onRetryLoad={onRetryCategories}
+            />
+          </div>
+        </>
       )}
 
       {cardError && (
@@ -350,7 +374,7 @@ export function ProductCard({
         </p>
       )}
 
-      <div className="mt-3 flex items-end justify-between gap-2 border-t border-slate-100 pt-2.5">
+      <div className="mt-3 flex flex-col items-stretch gap-2 border-t border-slate-100 pt-2.5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
             <span className="text-base font-bold leading-tight text-slate-900 sm:text-lg">
@@ -365,7 +389,7 @@ export function ProductCard({
               )}
           </div>
           {unitLabel && (
-            <p className="mt-0.5 truncate text-xs font-semibold tabular-nums text-accent-deep">
+            <p className="mt-0.5 text-xs font-semibold tabular-nums text-accent-deep sm:truncate">
               {unitLabel}
             </p>
           )}
@@ -380,7 +404,7 @@ export function ProductCard({
               : `Añadir ${product.name} a la lista`
           }
           onClick={handleListClick}
-          className={`min-h-10 shrink-0 cursor-pointer rounded-xl px-2.5 py-2 text-xs font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:px-3 ${
+          className={`min-h-10 w-full shrink-0 cursor-pointer rounded-xl px-2.5 py-2 text-xs font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:w-auto sm:px-3 ${
             product.inShoppingList
               ? "border border-accent-border bg-accent-soft text-accent-deep hover:bg-[#fae4dc]"
               : "bg-slate-900 text-white hover:bg-slate-800"

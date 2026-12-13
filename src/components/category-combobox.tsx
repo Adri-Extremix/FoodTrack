@@ -85,6 +85,7 @@ export function CategoryCombobox({
 }: CategoryComboboxProps) {
   const [open, setOpen] = useState(false);
   const [openUpward, setOpenUpward] = useState(false);
+  const [alignRight, setAlignRight] = useState(false);
   const [search, setSearch] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [recentIds, setRecentIds] = useState<number[]>([]);
@@ -102,11 +103,15 @@ export function CategoryCombobox({
     setSearch("");
     setActiveIndex(0);
 
-    // Flip popover upward when near the bottom of the viewport
+    // Flip popover upward/right when near viewport edges or the fixed mobile bottom nav
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) {
-      const spaceBelow = window.innerHeight - rect.bottom;
-      setOpenUpward(spaceBelow < 300 && rect.top > 300);
+      const bottomNavOffset = window.innerWidth < 640 ? 76 : 0;
+      const spaceBelow = window.innerHeight - bottomNavOffset - rect.bottom;
+      setOpenUpward(spaceBelow < 300 && rect.top > 240);
+      setAlignRight(
+        rect.left + 256 > window.innerWidth - 16 && rect.right >= 256,
+      );
     }
 
     // Avoid popping the mobile virtual keyboard over the listbox on coarse pointers
@@ -131,8 +136,21 @@ export function CategoryCombobox({
         setOpen(false);
       }
     }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        requestAnimationFrame(() => {
+          triggerRef.current?.focus();
+        });
+      }
+    }
     document.addEventListener("pointerdown", handleOutside);
-    return () => document.removeEventListener("pointerdown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, [open]);
 
   const allOptions = useMemo<FlatOption[]>(() => {
@@ -302,6 +320,12 @@ export function CategoryCombobox({
         aria-haspopup="listbox"
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
         className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-left text-xs font-medium text-slate-800 transition hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9"
       >
         <span className="truncate">{selectedLabel}</span>
@@ -325,9 +349,11 @@ export function CategoryCombobox({
 
       {open && (
         <div
-          className={`absolute right-0 left-0 z-40 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs sm:min-w-64 ${
-            openUpward ? "bottom-full mb-1.5" : "mt-1.5"
-          }`}
+          className={`absolute z-50 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs ${
+            alignRight
+              ? "right-0 left-0 sm:left-auto sm:min-w-64"
+              : "right-0 left-0 sm:right-auto sm:min-w-64"
+          } ${openUpward ? "bottom-full mb-1.5" : "mt-1.5"}`}
         >
           <div className="border-b border-slate-100 p-2">
             <input

@@ -81,7 +81,7 @@ function PinForm() {
               if (error) setError(null);
             }}
             placeholder="PIN de acceso"
-            className="min-h-11 w-full rounded-xl border border-slate-300 px-16 py-2.5 text-center text-base tracking-widest transition focus:border-slate-900"
+            className="min-h-11 w-full rounded-xl border border-slate-300 px-16 py-2.5 text-center text-base tracking-widest text-slate-900 placeholder:text-slate-500 transition focus:border-slate-900"
           />
           <button
             type="button"
@@ -94,7 +94,7 @@ function PinForm() {
           </button>
         </div>
 
-        <p id="pin-help" className="text-center text-[11px] text-slate-500">
+        <p id="pin-help" className="text-center text-xs text-slate-500">
           PIN compartido de casa. Si no lo recuerdas, pídeselo a quien configuró
           FoodTrack.
         </p>

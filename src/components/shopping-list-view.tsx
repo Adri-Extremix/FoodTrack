@@ -603,7 +603,7 @@ export function ShoppingListView() {
     const hasNote = Boolean(noteValue.trim());
     const showNoteInput =
       !item.checked && (Boolean(openNotes[item.id]) || hasNote);
-    const onlyRemoveAvailable = item.checked || showNoteInput;
+    const onlyRemoveAvailable = item.checked;
     const menuOpen = !onlyRemoveAvailable && openMenuId === item.id;
     const status = noteStatus[item.id] ?? "idle";
 
@@ -641,15 +641,31 @@ export function ShoppingListView() {
                 >
                   {item.name}
                 </span>
-                <span className="mt-0.5 block text-xs tabular-nums text-slate-600">
+                <span
+                  className={`mt-0.5 block text-xs tabular-nums ${
+                    item.checked ? "text-slate-400" : "text-slate-600"
+                  }`}
+                >
                   {item.packagingText ? `${item.packagingText} · ` : ""}
-                  <span className="font-medium text-slate-800">
+                  <span
+                    className={
+                      item.checked
+                        ? "font-medium text-slate-500"
+                        : "font-medium text-slate-800"
+                    }
+                  >
                     {formatEuro(item.effectivePrice)}
                   </span>
                   {unitLabel && (
                     <>
                       {" · "}
-                      <span className="font-semibold text-accent-deep">
+                      <span
+                        className={
+                          item.checked
+                            ? "font-medium text-slate-400"
+                            : "font-semibold text-accent-deep"
+                        }
+                      >
                         {unitLabel}
                       </span>
                     </>
@@ -690,12 +706,12 @@ export function ShoppingListView() {
                       void saveNote(item);
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") {
+                      if (e.key === "Enter" || e.key === "Escape") {
                         e.currentTarget.blur();
                       }
                     }}
                     placeholder="Ej. 2 briks, maduros..."
-                    className="min-h-10 w-full max-w-sm rounded-lg border border-transparent bg-slate-100/80 px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-600 focus:border-slate-300 focus:bg-white sm:min-h-9"
+                    className="min-h-10 w-full max-w-sm rounded-lg border border-transparent bg-slate-100/80 px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-500 focus:border-slate-300 focus:bg-white sm:min-h-9"
                   />
                   {noteValue.length >= 100 && (
                     <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
@@ -735,20 +751,22 @@ export function ShoppingListView() {
                   data-row-menu={item.id}
                   className="mt-2 flex flex-wrap items-center gap-2"
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpenMenuId(null);
-                      setAutoFocusNoteId(item.id);
-                      setOpenNotes((prev) => ({
-                        ...prev,
-                        [item.id]: true,
-                      }));
-                    }}
-                    className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 sm:min-h-8"
-                  >
-                    + Nota / cant.
-                  </button>
+                  {!showNoteInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenuId(null);
+                        setAutoFocusNoteId(item.id);
+                        setOpenNotes((prev) => ({
+                          ...prev,
+                          [item.id]: true,
+                        }));
+                      }}
+                      className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 sm:min-h-8"
+                    >
+                      + Nota / cant.
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label={`Quitar ${item.name} de la lista`}
