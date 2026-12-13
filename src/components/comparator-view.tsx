@@ -929,27 +929,28 @@ export function ComparatorView() {
       {initialLoading && products.length === 0 && (
         <section
           aria-hidden="true"
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4"
         >
-          {Array.from({ length: 6 }).map((_, index) => (
+          {Array.from({ length: 8 }).map((_, index) => (
             <div
               key={index}
-              className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:p-3.5"
             >
-              <div className="flex gap-3">
-                <div className="h-16 w-16 shrink-0 animate-pulse rounded-xl bg-slate-100" />
-                <div className="flex-1 space-y-2 py-0.5">
-                  <div className="h-4 w-20 animate-pulse rounded-full bg-slate-100" />
+              <div>
+                <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
+                <div className="mt-2 h-28 w-full animate-pulse rounded-xl bg-slate-100 sm:h-32" />
+                <div className="mt-2.5 space-y-1.5">
                   <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
-                  <div className="h-3 w-2/3 animate-pulse rounded bg-slate-100" />
+                  <div className="h-4 w-3/4 animate-pulse rounded bg-slate-100" />
+                  <div className="h-3 w-1/2 animate-pulse rounded bg-slate-100" />
                 </div>
               </div>
-              <div className="flex items-end justify-between border-t border-slate-100 pt-2.5">
+              <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-2.5">
                 <div className="space-y-1.5">
-                  <div className="h-5 w-16 animate-pulse rounded bg-slate-100" />
+                  <div className="h-5 w-14 animate-pulse rounded bg-slate-100" />
                   <div className="h-3 w-12 animate-pulse rounded bg-slate-100" />
                 </div>
-                <div className="h-9 w-20 animate-pulse rounded-xl bg-slate-100" />
+                <div className="h-9 w-16 animate-pulse rounded-xl bg-slate-100" />
               </div>
             </div>
           ))}
@@ -991,7 +992,7 @@ export function ComparatorView() {
         <>
           <h2 className="sr-only">Resultados del comparador</h2>
           <section
-            className={`grid grid-cols-1 gap-3 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${
+            className={`grid grid-cols-2 gap-2.5 transition-opacity sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 ${
               isFetching ? "opacity-60" : "opacity-100"
             }`}
           >
