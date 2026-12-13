@@ -18,6 +18,7 @@ interface MercadonaCategoriesResponse {
 interface MercadonaProductRaw {
   id: string;
   display_name: string;
+  published?: boolean | null;
   packaging?: string | null;
   thumbnail?: string | null;
   share_url?: string | null;
@@ -150,6 +151,7 @@ export function parseMercadonaCategoryDetail(
         promoPrice: isDiscounted ? currentPrice : null,
         promoValidFrom: null,
         promoValidUntil: null,
+        isAvailable: item.published !== false,
       });
     }
   }

@@ -23,6 +23,7 @@ export interface CollectedProduct {
   promoPrice: number | null;
   promoValidFrom: Date | null;
   promoValidUntil: Date | null;
+  isAvailable?: boolean;
 }
 
 export interface SupermarketCollector {

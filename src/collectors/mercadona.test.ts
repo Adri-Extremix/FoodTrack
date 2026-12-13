@@ -81,6 +81,35 @@ describe("Mercadona parser", () => {
       providerCategoryExternalId: 112,
       regularPrice: 16.75,
       promoPrice: 16.25,
+      isAvailable: true,
     });
+  });
+
+  it("marks Mercadona products with published=false as unavailable", () => {
+    const products = parseMercadonaCategoryDetail(112, {
+      id: 112,
+      name: "Aceite, vinagre y sal",
+      categories: [
+        {
+          id: 420,
+          name: "Aceite de oliva",
+          products: [
+            {
+              id: "9999",
+              display_name: "Producto agotado Hacendado",
+              published: false,
+              price_instructions: {
+                unit_size: 1,
+                size_format: "l",
+                unit_price: "2.50",
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(products).toHaveLength(1);
+    expect(products[0].isAvailable).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { categories, products } from "@/db/schema";
@@ -20,7 +20,10 @@ export async function GET() {
         productCount: sql<number>`count(${products.id})::int`,
       })
       .from(categories)
-      .leftJoin(products, eq(products.categoryId, categories.id))
+      .leftJoin(
+        products,
+        and(eq(products.categoryId, categories.id), eq(products.isAvailable, true)),
+      )
       .groupBy(categories.id)
       .orderBy(asc(categories.name));
 

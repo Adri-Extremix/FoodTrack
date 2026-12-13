@@ -39,6 +39,8 @@ export async function GET(request: Request) {
     const categoryIdParam = searchParams.get("categoryId")?.trim() ?? "";
     const onlyPromos = searchParams.get("onlyPromos") === "true";
     const uncategorized = searchParams.get("uncategorized") === "true";
+    const includeUnavailable =
+      searchParams.get("includeUnavailable") === "true";
     const sort = searchParams.get("sort")?.trim() || "unit_price";
     const limitRaw = Number.parseInt(searchParams.get("limit") ?? "60", 10);
     const limit = Number.isFinite(limitRaw)
@@ -67,6 +69,7 @@ export async function GET(request: Request) {
         categorySource: products.categorySource,
         purchaseCount: products.purchaseCount,
         lastPurchasedAt: products.lastPurchasedAt,
+        isAvailable: products.isAvailable,
         lastSeenAt: products.lastSeenAt,
         regularPrice: productPrices.regularPrice,
         promoPrice: productPrices.promoPrice,
@@ -83,7 +86,8 @@ export async function GET(request: Request) {
         eq(categories.parentId, parentCategories.id),
       )
       .leftJoin(productPrices, eq(productPrices.productId, products.id))
-      .leftJoin(shoppingListItems, eq(shoppingListItems.productId, products.id));
+      .leftJoin(shoppingListItems, eq(shoppingListItems.productId, products.id))
+      .where(includeUnavailable ? undefined : eq(products.isAvailable, true));
 
     const now = new Date();
     const queryTokens = query
@@ -143,6 +147,7 @@ export async function GET(request: Request) {
           categorySource: row.categorySource,
           purchaseCount: row.purchaseCount,
           lastPurchasedAt: row.lastPurchasedAt,
+          isAvailable: row.isAvailable,
           lastSeenAt: row.lastSeenAt,
           regularPrice,
           promoPrice,

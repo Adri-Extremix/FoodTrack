@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import type { CollectedCategory, SupermarketCollector } from "@/collectors/types";
 import type { Database } from "@/db";
 import {
@@ -231,6 +231,7 @@ export async function syncSupermarket(
           unitType: item.unitType,
           categoryId: resolvedCategoryId,
           categorySource: resolvedCategorySource,
+          isAvailable: item.isAvailable ?? true,
           lastSeenAt: now,
         };
       });
@@ -251,6 +252,7 @@ export async function syncSupermarket(
             unitType: sql`excluded.unit_type`,
             categoryId: sql`CASE WHEN ${products.categorySource} = 'manual' THEN ${products.categoryId} ELSE excluded.category_id END`,
             categorySource: sql`CASE WHEN ${products.categorySource} = 'manual' THEN ${products.categorySource} ELSE excluded.category_source END`,
+            isAvailable: sql`excluded.is_available`,
             lastSeenAt: sql`excluded.last_seen_at`,
           },
         })
@@ -338,6 +340,20 @@ export async function syncSupermarket(
       if (historyValues.length > 0) {
         await db.insert(priceHistory).values(historyValues);
       }
+    }
+
+    // Mark products from this supermarket that were not seen in this run as unavailable
+    if (dedupedProducts.length > 0) {
+      await db
+        .update(products)
+        .set({ isAvailable: false })
+        .where(
+          and(
+            eq(products.supermarket, collector.supermarket),
+            eq(products.isAvailable, true),
+            lt(products.lastSeenAt, now),
+          ),
+        );
     }
 
     await db

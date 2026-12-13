@@ -75,6 +75,7 @@ export const products = pgTable(
       .default("provider"),
     purchaseCount: integer("purchase_count").notNull().default(0),
     lastPurchasedAt: timestamp("last_purchased_at", { withTimezone: true }),
+    isAvailable: boolean("is_available").notNull().default(true),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -86,6 +87,10 @@ export const products = pgTable(
     ),
     index("products_category_id_idx").on(table.categoryId),
     index("products_purchase_count_idx").on(table.purchaseCount),
+    index("products_supermarket_available_idx").on(
+      table.supermarket,
+      table.isAvailable,
+    ),
   ],
 );
 
