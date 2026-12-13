@@ -20,6 +20,26 @@ export interface SyncSummary {
   itemsUpdated: number;
 }
 
+export interface SyncBatchFailure {
+  supermarket: string;
+  error: string;
+}
+
+export interface SyncBatchResult {
+  succeeded: SyncSummary[];
+  failed: SyncBatchFailure[];
+}
+
+export interface RunSyncBatchOptions {
+  syncOne?: (
+    db: Database,
+    collector: SupermarketCollector,
+  ) => Promise<SyncSummary>;
+  onStart?: (collector: SupermarketCollector) => void;
+  onSuccess?: (summary: SyncSummary) => void;
+  onFailure?: (failure: SyncBatchFailure) => void;
+}
+
 function chunk<T>(items: T[], size: number): T[][] {
   const result: T[][] = [];
   for (let i = 0; i < items.length; i += size) {
@@ -60,7 +80,7 @@ async function ensureOtrosCategory(db: Database): Promise<number> {
   return row.id;
 }
 
-async function syncMercadonaCategories(
+async function syncProviderCategories(
   db: Database,
   collected: CollectedCategory[],
 ): Promise<void> {
@@ -147,7 +167,7 @@ export async function syncSupermarket(
     const collected = await collector.collect();
 
     if (collected.categories && collected.categories.length > 0) {
-      await syncMercadonaCategories(db, collected.categories);
+      await syncProviderCategories(db, collected.categories);
     }
 
     const allCategories = await db
@@ -388,4 +408,32 @@ export async function syncSupermarket(
       .where(eq(syncRuns.id, run.id));
     throw error;
   }
+}
+
+export async function runSyncBatch(
+  db: Database,
+  collectors: readonly SupermarketCollector[],
+  options: RunSyncBatchOptions = {},
+): Promise<SyncBatchResult> {
+  const syncOne = options.syncOne ?? syncSupermarket;
+  const succeeded: SyncSummary[] = [];
+  const failed: SyncBatchFailure[] = [];
+
+  for (const collector of collectors) {
+    options.onStart?.(collector);
+    try {
+      const summary = await syncOne(db, collector);
+      succeeded.push(summary);
+      options.onSuccess?.(summary);
+    } catch (error) {
+      const failure: SyncBatchFailure = {
+        supermarket: collector.supermarket,
+        error: error instanceof Error ? error.message : String(error),
+      };
+      failed.push(failure);
+      options.onFailure?.(failure);
+    }
+  }
+
+  return { succeeded, failed };
 }

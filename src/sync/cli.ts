@@ -1,39 +1,53 @@
 import { config } from "dotenv";
-import { LidlCollector } from "@/collectors/lidl";
-import { MercadonaCollector } from "@/collectors/mercadona";
-import type { SupermarketCollector } from "@/collectors/types";
+import {
+  getRegisteredSupermarkets,
+  resolveCollectors,
+  UnknownSupermarketError,
+} from "@/collectors/registry";
 import { getDb } from "@/db";
-import { syncSupermarket } from "./run-sync";
+import { runSyncBatch } from "./run-sync";
 
 config({ path: ".env.local" });
 config({ path: ".env" });
 
 async function main() {
-  const args = process.argv.slice(2).map((a) => a.toLowerCase());
-  const runAll = args.length === 0;
-
-  // Always run Mercadona first so the canonical category tree exists before Lidl runs
-  const collectors: SupermarketCollector[] = [];
-  if (runAll || args.includes("mercadona")) {
-    collectors.push(new MercadonaCollector());
-  }
-  if (runAll || args.includes("lidl")) {
-    collectors.push(new LidlCollector());
-  }
-
-  if (collectors.length === 0) {
-    console.error("Usage: pnpm sync [mercadona] [lidl]");
-    process.exit(1);
+  let collectors;
+  try {
+    collectors = resolveCollectors(process.argv.slice(2));
+  } catch (error) {
+    if (error instanceof UnknownSupermarketError) {
+      console.error(`[sync] ${error.message}`);
+      console.error(
+        `Usage: pnpm sync ${getRegisteredSupermarkets()
+          .map((s) => `[${s}]`)
+          .join(" ")}`,
+      );
+      process.exit(1);
+    }
+    throw error;
   }
 
   const db = getDb();
 
-  for (const collector of collectors) {
-    console.log(`[sync] Starting ${collector.supermarket}...`);
-    const summary = await syncSupermarket(db, collector);
-    console.log(
-      `[sync] Finished ${summary.supermarket}: processed=${summary.itemsProcessed}, created=${summary.itemsCreated}, updated=${summary.itemsUpdated}`,
+  const { failed } = await runSyncBatch(db, collectors, {
+    onStart: (collector) => {
+      console.log(`[sync] Starting ${collector.supermarket}...`);
+    },
+    onSuccess: (summary) => {
+      console.log(
+        `[sync] Finished ${summary.supermarket}: processed=${summary.itemsProcessed}, created=${summary.itemsCreated}, updated=${summary.itemsUpdated}`,
+      );
+    },
+    onFailure: (failure) => {
+      console.error(`[sync] Failed ${failure.supermarket}: ${failure.error}`);
+    },
+  });
+
+  if (failed.length > 0) {
+    console.error(
+      `[sync] Completed with ${failed.length} failure(s): ${failed.map((f) => f.supermarket).join(", ")}`,
     );
+    process.exit(1);
   }
 }
 

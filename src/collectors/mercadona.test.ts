@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  MercadonaCollector,
   parseMercadonaCategoriesResponse,
   parseMercadonaCategoryDetail,
 } from "./mercadona";
@@ -111,5 +112,68 @@ describe("Mercadona parser", () => {
 
     expect(products).toHaveLength(1);
     expect(products[0].isAvailable).toBe(false);
+  });
+});
+
+describe("MercadonaCollector", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("retries transient 429 responses via the shared HTTP client and marks canonical categories", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("", { status: 429 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 12,
+                name: "Aceite",
+                categories: [{ id: 112, name: "Aceite de oliva" }],
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 112,
+            name: "Aceite de oliva",
+            categories: [
+              {
+                id: 420,
+                name: "Aceite",
+                products: [
+                  {
+                    id: "4241",
+                    display_name: "Aceite de oliva Hacendado",
+                    price_instructions: {
+                      unit_size: 1,
+                      size_format: "l",
+                      unit_price: "6.50",
+                    },
+                  },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const collector = new MercadonaCollector("mad1", 1, 0, 2);
+    expect(collector.providesCanonicalCategories).toBe(true);
+
+    const result = await collector.collect();
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.categories).toHaveLength(2);
+    expect(result.products).toHaveLength(1);
+    expect(result.products[0].externalId).toBe("4241");
   });
 });

@@ -1,4 +1,9 @@
 import { normalizeMercadonaUnit, slugify } from "@/domain/units";
+import {
+  type CollectorHttpClient,
+  createCollectorHttpClient,
+  sleep,
+} from "./http";
 import type {
   CollectedCategory,
   CollectedProduct,
@@ -159,47 +164,32 @@ export function parseMercadonaCategoryDetail(
   return products;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function fetchJson<T>(url: string, maxRetries = 2): Promise<T> {
-  let attempt = 0;
-
-  while (true) {
-    const response = await fetch(url, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "FoodTrack/1.0 (personal price comparator)",
-      },
-    });
-
-    if (response.ok) {
-      return (await response.json()) as T;
-    }
-
-    if ((response.status === 429 || response.status === 403) && attempt < maxRetries) {
-      attempt += 1;
-      await sleep(attempt * 3000);
-      continue;
-    }
-
-    throw new Error(`Mercadona API request failed (${response.status}): ${url}`);
-  }
-}
-
 export class MercadonaCollector implements SupermarketCollector {
   readonly supermarket = "mercadona" as const;
+  readonly providesCanonicalCategories = true;
+  private readonly http: CollectorHttpClient;
 
   constructor(
     private readonly warehouse: string = process.env.MERCADONA_WAREHOUSE ?? "mad1",
     private readonly concurrency: number = 1,
     private readonly delayMs: number = 350,
-  ) {}
+    maxRetries: number = 2,
+  ) {
+    this.http = createCollectorHttpClient({
+      label: "Mercadona API",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "FoodTrack/1.0 (personal price comparator)",
+      },
+      maxRetries,
+      retryBaseDelayMs: delayMs > 0 ? 3000 : 0,
+    });
+  }
 
   async collect() {
     const rootUrl = `https://tienda.mercadona.es/api/categories/?lang=es&wh=${encodeURIComponent(this.warehouse)}`;
-    const rootPayload = await fetchJson<MercadonaCategoriesResponse>(rootUrl);
+    const rootPayload =
+      await this.http.fetchJson<MercadonaCategoriesResponse>(rootUrl);
     const categories = parseMercadonaCategoriesResponse(rootPayload);
 
     const leafCategories = categories.filter((c) => c.parentExternalId !== null);
@@ -214,7 +204,10 @@ export class MercadonaCollector implements SupermarketCollector {
       const batchResults = await Promise.all(
         batch.map(async (cat) => {
           const detailUrl = `https://tienda.mercadona.es/api/categories/${cat.externalId}/?lang=es&wh=${encodeURIComponent(this.warehouse)}`;
-          const detail = await fetchJson<MercadonaCategoryDetailResponse>(detailUrl);
+          const detail =
+            await this.http.fetchJson<MercadonaCategoryDetailResponse>(
+              detailUrl,
+            );
           return parseMercadonaCategoryDetail(cat.externalId, detail);
         }),
       );

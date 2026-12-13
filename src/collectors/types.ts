@@ -28,6 +28,7 @@ export interface CollectedProduct {
 
 export interface SupermarketCollector {
   readonly supermarket: Supermarket;
+  readonly providesCanonicalCategories?: boolean;
   collect(): Promise<{
     categories?: CollectedCategory[];
     products: CollectedProduct[];

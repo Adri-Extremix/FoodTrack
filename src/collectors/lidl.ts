@@ -1,7 +1,12 @@
 import { parsePackaging } from "@/domain/units";
+import {
+  type CollectorHttpClient,
+  createCollectorHttpClient,
+  sleep,
+} from "./http";
 import type { CollectedProduct, SupermarketCollector } from "./types";
 
-export interface LidlGridItemRaw {
+export interface LidlSearchItemRaw {
   productId?: number | string;
   erpNumber?: string;
   fullTitle?: string;
@@ -33,7 +38,7 @@ interface LidlSearchResponse {
   numFound?: number;
   items?: Array<{
     gridbox?: {
-      data?: LidlGridItemRaw | null;
+      data?: LidlSearchItemRaw | null;
     } | null;
   }>;
 }
@@ -45,10 +50,6 @@ const MAX_OFFSET = 5000;
 const FOOD_CATEGORIES = new Set(["food", "f+v", "bakeoff"]);
 const NON_FOOD_CATEGORIES = new Set(["nonfood", "p+f"]);
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function unixSecondsToDate(seconds: number | null | undefined): Date | null {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) {
     return null;
@@ -56,7 +57,7 @@ function unixSecondsToDate(seconds: number | null | undefined): Date | null {
   return new Date(seconds * 1000);
 }
 
-function extractBrand(brand: LidlGridItemRaw["brand"]): string | null {
+function extractBrand(brand: LidlSearchItemRaw["brand"]): string | null {
   if (!brand) {
     return null;
   }
@@ -66,7 +67,7 @@ function extractBrand(brand: LidlGridItemRaw["brand"]): string | null {
   return brand.name?.trim() || null;
 }
 
-function resolveProductUrl(item: LidlGridItemRaw): string | null {
+function resolveProductUrl(item: LidlSearchItemRaw): string | null {
   const rawPath = item.canonicalPath ?? item.canonicalUrl;
   if (!rawPath) {
     return null;
@@ -77,7 +78,7 @@ function resolveProductUrl(item: LidlGridItemRaw): string | null {
   return `https://www.lidl.es${rawPath.startsWith("/") ? "" : "/"}${rawPath}`;
 }
 
-function isLidlFoodItem(item: LidlGridItemRaw): boolean {
+function isLidlFoodItem(item: LidlSearchItemRaw): boolean {
   const category = item.category?.trim().toLowerCase() ?? "";
   if (NON_FOOD_CATEGORIES.has(category)) {
     return false;
@@ -92,7 +93,7 @@ function isLidlFoodItem(item: LidlGridItemRaw): boolean {
   );
 }
 
-function mapLidlGridItem(item: LidlGridItemRaw): CollectedProduct | null {
+function mapLidlGridItem(item: LidlSearchItemRaw): CollectedProduct | null {
   if (!isLidlFoodItem(item)) {
     return null;
   }
@@ -152,7 +153,7 @@ function mapLidlGridItem(item: LidlGridItemRaw): CollectedProduct | null {
 }
 
 export function parseLidlSearchItems(
-  items: LidlGridItemRaw[],
+  items: LidlSearchItemRaw[],
 ): CollectedProduct[] {
   const byExternalId = new Map<string, CollectedProduct>();
 
@@ -168,14 +169,26 @@ export function parseLidlSearchItems(
 
 export class LidlCollector implements SupermarketCollector {
   readonly supermarket = "lidl" as const;
+  private readonly http: CollectorHttpClient;
 
   constructor(
     private readonly searchBaseUrl: string = process.env.LIDL_SEARCH_URL ??
       DEFAULT_LIDL_SEARCH_URL,
     private readonly pageSize: number = DEFAULT_PAGE_SIZE,
     private readonly delayMs: number = 250,
-    private readonly maxRetries: number = 2,
-  ) {}
+    maxRetries: number = 2,
+  ) {
+    this.http = createCollectorHttpClient({
+      label: "Lidl search API",
+      headers: {
+        "Accept-Language": "es-ES,es;q=0.9",
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+      },
+      maxRetries,
+      retryBaseDelayMs: delayMs > 0 ? 3000 : 0,
+    });
+  }
 
   private buildPageUrl(offset: number): string {
     const url = new URL(this.searchBaseUrl);
@@ -184,43 +197,12 @@ export class LidlCollector implements SupermarketCollector {
     return url.toString();
   }
 
-  private async fetchSearchPage(offset: number): Promise<LidlSearchResponse> {
-    const url = this.buildPageUrl(offset);
-    let attempt = 0;
-
-    while (true) {
-      const response = await fetch(url, {
-        headers: {
-          "Accept-Language": "es-ES,es;q=0.9",
-          "User-Agent":
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-        },
-      });
-
-      if (response.ok) {
-        return (await response.json()) as LidlSearchResponse;
-      }
-
-      const isTransientBlock =
-        response.status === 401 ||
-        response.status === 403 ||
-        response.status === 429;
-      if (isTransientBlock && attempt < this.maxRetries) {
-        attempt += 1;
-        if (this.delayMs > 0) {
-          await sleep(attempt * 3000);
-        }
-        continue;
-      }
-
-      throw new Error(
-        `Lidl search API request failed (${response.status}): ${url}`,
-      );
-    }
+  private fetchSearchPage(offset: number): Promise<LidlSearchResponse> {
+    return this.http.fetchJson<LidlSearchResponse>(this.buildPageUrl(offset));
   }
 
   async collect() {
-    const rawItems: LidlGridItemRaw[] = [];
+    const rawItems: LidlSearchItemRaw[] = [];
     let offset = 0;
     let numFound = Number.POSITIVE_INFINITY;
 
@@ -234,7 +216,7 @@ export class LidlCollector implements SupermarketCollector {
 
       const batch = (page.items ?? [])
         .map((entry) => entry.gridbox?.data)
-        .filter((data): data is LidlGridItemRaw => Boolean(data));
+        .filter((data): data is LidlSearchItemRaw => Boolean(data));
 
       if (batch.length === 0) {
         break;
