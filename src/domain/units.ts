@@ -55,6 +55,8 @@ function toBaseUnit(amount: number, rawUnit: string): NormalizedUnit | null {
     unit === "u" ||
     unit === "unidad" ||
     unit === "unidades" ||
+    unit === "paquete" ||
+    unit === "paquetes" ||
     unit === "lv"
   ) {
     return { unitQuantity: roundQuantity(amount), unitType: "unit" };
@@ -73,11 +75,19 @@ export function parsePackaging(
     return null;
   }
 
-  const normalized = normalizeText(packagingText);
+  const normalized = normalizeText(packagingText)
+    // Fix occasional Lidl typos like "200r gr"
+    .replace(/(\d)r\s+(grs?|g)\b/g, "$1 $2");
+
+  // Reject ambiguous multi-variant slash lists like "150/75 ml" or "400/50/450/75 ml"
+  // so we don't compute a misleading unit price from only the last number.
+  if (/\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?/.test(normalized)) {
+    return null;
+  }
 
   // Multipack format: e.g. "6 x 330 ml", "4x125g"
   const multipackMatch = normalized.match(
-    /(\d+)\s*x\s*(\d+(?:[.,]\d+)?)\s*(kg|kilos?|grs?|g|ml|cl|lt|litros?|l|uds?|unidades?|u)\b/,
+    /(\d+)\s*x\s*(\d+(?:[.,]\d+)?)\s*(?:\/\s*)?(kg|kilos?|grs?|g|ml|cl|lt|litros?|l|uds?|unidades?|paquetes?|u)\b/,
   );
   if (multipackMatch) {
     const count = Number.parseInt(multipackMatch[1], 10);
@@ -85,9 +95,9 @@ export function parsePackaging(
     return toBaseUnit(count * eachAmount, multipackMatch[3]);
   }
 
-  // Single quantity format: e.g. "700 g", "1,5 l", "12 uds"
+  // Single quantity format: e.g. "700 g", "1,5 l", "5 / l", "500/ml", "12 uds", "6 paquetes"
   const singleMatch = normalized.match(
-    /(\d+(?:[.,]\d+)?)\s*(kg|kilos?|grs?|g|ml|cl|lt|litros?|l|uds?|unidades?|u|dc)\b/,
+    /(\d+(?:[.,]\d+)?)\s*(?:\/\s*)?(kg|kilos?|grs?|g|ml|cl|lt|litros?|l|uds?|unidades?|paquetes?|u|dc)\b/,
   );
   if (singleMatch) {
     const amount = parseLocaleNumber(singleMatch[1]);

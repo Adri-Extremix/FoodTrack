@@ -66,8 +66,42 @@ describe("parsePackaging", () => {
       unitQuantity: 12,
       unitType: "unit",
     });
+    expect(parsePackaging("6 paquetes")).toEqual({
+      unitQuantity: 6,
+      unitType: "unit",
+    });
+    expect(parsePackaging("1 paquete")).toEqual({
+      unitQuantity: 1,
+      unitType: "unit",
+    });
+    expect(parsePackaging("Paquete")).toBeNull();
     expect(parsePackaging(null)).toBeNull();
     expect(parsePackaging("Aprox.")).toBeNull();
+  });
+
+  it("parses Lidl slash-separated formats and rejects ambiguous multi-variant sizes", () => {
+    expect(parsePackaging("5 / l")).toEqual({
+      unitQuantity: 5,
+      unitType: "l",
+    });
+    expect(parsePackaging("500/ml")).toEqual({
+      unitQuantity: 0.5,
+      unitType: "l",
+    });
+    expect(parsePackaging("150 /g")).toEqual({
+      unitQuantity: 0.15,
+      unitType: "kg",
+    });
+    expect(parsePackaging("75 cl/cl")).toEqual({
+      unitQuantity: 0.75,
+      unitType: "l",
+    });
+    expect(parsePackaging("200r gr")).toEqual({
+      unitQuantity: 0.2,
+      unitType: "kg",
+    });
+    expect(parsePackaging("150/75 ml")).toBeNull();
+    expect(parsePackaging("400/50/450/75 ml")).toBeNull();
   });
 });
 
