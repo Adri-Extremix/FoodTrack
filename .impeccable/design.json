@@ -1,0 +1,491 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T18:03:00Z",
+  "title": "Design System: FoodTrack",
+  "extensions": {
+    "colorMeta": {
+      "terracotta-clay": {
+        "role": "primary",
+        "displayName": "Terracotta Clay",
+        "canonical": "#b84a27",
+        "tonalRamp": [
+          "#3b1409",
+          "#5e2210",
+          "#7d2f17",
+          "#9a3b1e",
+          "#b84a27",
+          "#d86b49",
+          "#f3cfc3",
+          "#fdf2ee"
+        ]
+      },
+      "terracotta-deep": {
+        "role": "primary",
+        "displayName": "Terracotta Deep",
+        "canonical": "#9a3b1e",
+        "tonalRamp": [
+          "#3b1409",
+          "#5e2210",
+          "#7d2f17",
+          "#9a3b1e",
+          "#b84a27",
+          "#d86b49",
+          "#f3cfc3",
+          "#fdf2ee"
+        ]
+      },
+      "terracotta-wash": {
+        "role": "primary",
+        "displayName": "Terracotta Wash",
+        "canonical": "#fdf2ee",
+        "tonalRamp": [
+          "#3b1409",
+          "#5e2210",
+          "#7d2f17",
+          "#9a3b1e",
+          "#b84a27",
+          "#d86b49",
+          "#f3cfc3",
+          "#fdf2ee"
+        ]
+      },
+      "terracotta-tint": {
+        "role": "primary",
+        "displayName": "Terracotta Tint",
+        "canonical": "#f3cfc3",
+        "tonalRamp": [
+          "#3b1409",
+          "#5e2210",
+          "#7d2f17",
+          "#9a3b1e",
+          "#b84a27",
+          "#d86b49",
+          "#f3cfc3",
+          "#fdf2ee"
+        ]
+      },
+      "receipt-ink": {
+        "role": "neutral",
+        "displayName": "Receipt Ink",
+        "canonical": "#0f172a",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f8fafc"
+        ]
+      },
+      "receipt-ink-soft": {
+        "role": "neutral",
+        "displayName": "Receipt Ink Soft",
+        "canonical": "#1e293b",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f8fafc"
+        ]
+      },
+      "paper-slate": {
+        "role": "neutral",
+        "displayName": "Paper Slate",
+        "canonical": "#f8fafc",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#e2e8f0",
+          "#f8fafc"
+        ]
+      },
+      "card-white": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0f172a",
+          "#334155",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#e2e8f0",
+          "#f8fafc",
+          "#ffffff"
+        ]
+      },
+      "muted-surface": {
+        "role": "neutral",
+        "displayName": "Muted Surface",
+        "canonical": "#f1f5f9",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#cbd5e1",
+          "#e2e8f0",
+          "#f1f5f9"
+        ]
+      },
+      "hairline-border": {
+        "role": "neutral",
+        "displayName": "Hairline Border",
+        "canonical": "#e2e8f0",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#e2e8f0"
+        ]
+      },
+      "input-border": {
+        "role": "neutral",
+        "displayName": "Input Border",
+        "canonical": "#cbd5e1",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Ink Secondary",
+        "canonical": "#475569",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "#64748b",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "ink-faint": {
+        "role": "neutral",
+        "displayName": "Ink Faint",
+        "canonical": "#94a3b8",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "promo-crimson": {
+        "role": "secondary",
+        "displayName": "Promo Crimson",
+        "canonical": "#dc2626",
+        "tonalRamp": [
+          "#450a0a",
+          "#7f1d1d",
+          "#991b1b",
+          "#b91c1c",
+          "#dc2626",
+          "#ef4444",
+          "#fecaca",
+          "#fef2f2"
+        ]
+      },
+      "promo-crimson-ink": {
+        "role": "secondary",
+        "displayName": "Promo Crimson Ink",
+        "canonical": "#b91c1c",
+        "tonalRamp": [
+          "#450a0a",
+          "#7f1d1d",
+          "#991b1b",
+          "#b91c1c",
+          "#dc2626",
+          "#ef4444",
+          "#fecaca",
+          "#fef2f2"
+        ]
+      },
+      "promo-crimson-wash": {
+        "role": "secondary",
+        "displayName": "Promo Crimson Wash",
+        "canonical": "#fee2e2",
+        "tonalRamp": [
+          "#450a0a",
+          "#7f1d1d",
+          "#991b1b",
+          "#b91c1c",
+          "#dc2626",
+          "#ef4444",
+          "#fee2e2",
+          "#fef2f2"
+        ]
+      },
+      "estimated-amber-ink": {
+        "role": "secondary",
+        "displayName": "Estimated Amber Ink",
+        "canonical": "#92400e",
+        "tonalRamp": [
+          "#451a03",
+          "#78350f",
+          "#92400e",
+          "#b45309",
+          "#d97706",
+          "#f59e0b",
+          "#fde68a",
+          "#fffbeb"
+        ]
+      },
+      "estimated-amber-wash": {
+        "role": "secondary",
+        "displayName": "Estimated Amber Wash",
+        "canonical": "#fef3c7",
+        "tonalRamp": [
+          "#451a03",
+          "#78350f",
+          "#92400e",
+          "#b45309",
+          "#d97706",
+          "#f59e0b",
+          "#fef3c7",
+          "#fffbeb"
+        ]
+      },
+      "mercadona-green-ink": {
+        "role": "secondary",
+        "displayName": "Mercadona Green Ink",
+        "canonical": "#065f46",
+        "tonalRamp": [
+          "#022c22",
+          "#064e3b",
+          "#065f46",
+          "#047857",
+          "#059669",
+          "#34d399",
+          "#a7f3d0",
+          "#ecfdf5"
+        ]
+      },
+      "mercadona-green-wash": {
+        "role": "secondary",
+        "displayName": "Mercadona Green Wash",
+        "canonical": "#d1fae5",
+        "tonalRamp": [
+          "#022c22",
+          "#064e3b",
+          "#065f46",
+          "#047857",
+          "#059669",
+          "#34d399",
+          "#d1fae5",
+          "#ecfdf5"
+        ]
+      },
+      "lidl-blue-ink": {
+        "role": "secondary",
+        "displayName": "Lidl Blue Ink",
+        "canonical": "#1e40af",
+        "tonalRamp": [
+          "#172554",
+          "#1e3a8a",
+          "#1e40af",
+          "#1d4ed8",
+          "#2563eb",
+          "#60a5fa",
+          "#bfdbfe",
+          "#eff6ff"
+        ]
+      },
+      "lidl-blue-wash": {
+        "role": "secondary",
+        "displayName": "Lidl Blue Wash",
+        "canonical": "#dbeafe",
+        "tonalRamp": [
+          "#172554",
+          "#1e3a8a",
+          "#1e40af",
+          "#1d4ed8",
+          "#2563eb",
+          "#60a5fa",
+          "#dbeafe",
+          "#eff6ff"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "Active product totals on supermarket summary cards."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Brand wordmark, view titles, and effective product prices."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "Management section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Product titles, search inputs, empty states, and list item names."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Unit prices, filter chips, buttons, select menus, and metadata."
+      },
+      "badge": {
+        "displayName": "Badge",
+        "purpose": "Supermarket pills, promo/estimated tags, and sync status badges."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Technical setup commands and environment variable references."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-whisper",
+        "value": "0 1px 2px 0 rgba(0, 0, 0, 0.05)",
+        "purpose": "Subtle lift for white cards resting on the Paper Slate canvas."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-transition",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Crisp color and border feedback on buttons, chips, and cards."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast Receipt Ink button for adding items to the list or submitting PIN.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">+ Lista</button>",
+      "css": ".ds-btn-primary { font-family: Geist, system-ui, sans-serif; font-size: 12px; font-weight: 600; line-height: 1.33; background: #0f172a; color: #ffffff; border: 1px solid transparent; border-radius: 12px; padding: 6px 12px; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary:hover { background: #1e293b; } .ds-btn-primary:focus-visible { outline: 2px solid #b84a27; outline-offset: 2px; } .ds-btn-primary:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Confirmed In-List Button",
+      "kind": "button",
+      "refersTo": "button-confirmed",
+      "description": "Terracotta-tinted toggle indicating an item is already on the shared shopping list.",
+      "html": "<button type=\"button\" class=\"ds-btn-confirmed\">En lista ✓</button>",
+      "css": ".ds-btn-confirmed { font-family: Geist, system-ui, sans-serif; font-size: 12px; font-weight: 600; line-height: 1.33; background: #fdf2ee; color: #9a3b1e; border: 1px solid #f3cfc3; border-radius: 12px; padding: 6px 12px; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-confirmed:hover { background: #fae4dc; } .ds-btn-confirmed:focus-visible { outline: 2px solid #b84a27; outline-offset: 2px; } .ds-btn-confirmed:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Sticky Navigation Bar",
+      "kind": "nav",
+      "refersTo": "nav-bar",
+      "description": "Single-row sticky header with terracotta FT brand mark and active ink pill tabs.",
+      "html": "<header class=\"ds-nav\"><div class=\"ds-nav-brand\"><span class=\"ds-nav-mark\">FT</span><span>FoodTrack</span></div><nav class=\"ds-nav-links\"><a class=\"ds-nav-link ds-nav-link-active\" href=\"#\">Comparador</a><a class=\"ds-nav-link\" href=\"#\">Lista</a><a class=\"ds-nav-link\" href=\"#\">Gestión</a></nav></header>",
+      "css": ".ds-nav { font-family: Geist, system-ui, sans-serif; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: rgba(255, 255, 255, 0.95); border-bottom: 1px solid #e2e8f0; } .ds-nav-brand { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; color: #0f172a; } .ds-nav-mark { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 8px; background: #b84a27; color: #ffffff; font-size: 12px; font-weight: 800; } .ds-nav-links { display: flex; gap: 4px; } .ds-nav-link { padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: #475569; text-decoration: none; transition: background-color 150ms, color 150ms; } .ds-nav-link:hover { background: #f1f5f9; color: #0f172a; } .ds-nav-link:focus-visible { outline: 2px solid #b84a27; outline-offset: 2px; } .ds-nav-link-active, .ds-nav-link-active:hover { background: #0f172a; color: #ffffff; }"
+    },
+    {
+      "name": "Filter & Store Chips",
+      "kind": "chip",
+      "refersTo": "chip-filter",
+      "description": "Pill filter toggles paired with store-coded and promo status badges.",
+      "html": "<div class=\"ds-chip-row\"><button type=\"button\" class=\"ds-chip ds-chip-active\">Todos</button><button type=\"button\" class=\"ds-chip\">Mercadona</button><button type=\"button\" class=\"ds-chip ds-chip-promo\">Solo ofertas</button><span class=\"ds-badge-lidl\">Lidl</span></div>",
+      "css": ".ds-chip-row { font-family: Geist, system-ui, sans-serif; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .ds-chip { border: none; border-radius: 9999px; padding: 4px 12px; font-size: 12px; font-weight: 600; background: #f1f5f9; color: #334155; cursor: pointer; transition: background-color 150ms; } .ds-chip:hover { background: #e2e8f0; } .ds-chip:focus-visible { outline: 2px solid #b84a27; outline-offset: 2px; } .ds-chip-active, .ds-chip-active:hover { background: #0f172a; color: #ffffff; } .ds-chip-promo { background: #fef2f2; color: #b91c1c; } .ds-chip-promo:hover { background: #fee2e2; } .ds-badge-lidl { border-radius: 9999px; padding: 2px 8px; font-size: 11px; font-weight: 600; background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input-search",
+      "description": "Accent-insensitive comparator search input transitioning from Paper Slate to Card White on focus.",
+      "html": "<input type=\"search\" class=\"ds-search\" placeholder=\"Buscar producto, marca o categoría (ej. cerveza, tomate, leche)...\" />",
+      "css": ".ds-search { font-family: Geist, system-ui, sans-serif; width: 100%; box-sizing: border-box; border-radius: 12px; border: 1px solid #cbd5e1; background: #f8fafc; padding: 10px 14px; font-size: 14px; color: #0f172a; caret-color: #b84a27; transition: border-color 150ms, background-color 150ms; } .ds-search::placeholder { color: #64748b; } .ds-search:focus, .ds-search:focus-visible { outline: none; border-color: #0f172a; background: #ffffff; }"
+    },
+    {
+      "name": "Product Comparison Card",
+      "kind": "card",
+      "refersTo": "card-product",
+      "description": "Signature ledger card displaying store badge, promo status, tabular price, terracotta unit price, and list toggle.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-top\"><div class=\"ds-card-thumb\">ME</div><div class=\"ds-card-body\"><div class=\"ds-card-badges\"><span class=\"ds-card-store\">Mercadona</span><span class=\"ds-card-promo\">Oferta</span></div><h3 class=\"ds-card-title\">Aceite de oliva virgen extra Hacendado</h3><p class=\"ds-card-meta\">1 L · <span class=\"ds-card-cat\">Aceite, especias y salsas ✓</span></p></div></div><div class=\"ds-card-footer\"><div><div class=\"ds-card-price-row\"><span class=\"ds-card-price\">7,45 €</span><span class=\"ds-card-old\">8,20 €</span></div><p class=\"ds-card-unit\">7,45 €/L</p></div><button type=\"button\" class=\"ds-card-cta\">+ Lista</button></div></article>",
+      "css": ".ds-card { font-family: Geist, system-ui, sans-serif; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); max-width: 340px; transition: border-color 150ms; } .ds-card:hover { border-color: #cbd5e1; } .ds-card-top { display: flex; gap: 12px; } .ds-card-thumb { width: 64px; height: 64px; flex-shrink: 0; border-radius: 12px; border: 1px solid #f1f5f9; background: #f8fafc; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #94a3b8; } .ds-card-body { min-width: 0; flex: 1; } .ds-card-badges { display: flex; gap: 6px; margin-bottom: 4px; } .ds-card-store { border-radius: 9999px; border: 1px solid #a7f3d0; background: #d1fae5; color: #065f46; padding: 2px 8px; font-size: 11px; font-weight: 600; } .ds-card-promo { border-radius: 9999px; background: #fee2e2; color: #b91c1c; padding: 2px 8px; font-size: 11px; font-weight: 600; } .ds-card-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.375; color: #0f172a; } .ds-card-meta { margin: 4px 0 0; font-size: 12px; color: #64748b; } .ds-card-cat { text-decoration: underline dotted; } .ds-card-footer { margin-top: 12px; padding-top: 10px; border-top: 1px solid #f1f5f9; display: flex; align-items: flex-end; justify-content: space-between; } .ds-card-price-row { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; } .ds-card-price { font-size: 18px; font-weight: 700; color: #0f172a; } .ds-card-old { font-size: 12px; color: #94a3b8; text-decoration: line-through; } .ds-card-unit { margin: 2px 0 0; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: #9a3b1e; } .ds-card-cta { border: none; border-radius: 12px; background: #0f172a; color: #ffffff; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; } .ds-card-cta:hover { background: #1e293b; } .ds-card-cta:focus-visible { outline: 2px solid #b84a27; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Kitchen Ledger",
+    "overview": "FoodTrack is designed as a crisp, utilitarian household ledger where unit prices, weekly promotions, and shared grocery lists scan as fast as a tidy receipt. Every surface prioritizes legibility in two real scenes: comparing options at home and checking items off one-handed under bright supermarket lighting.\n\nThe visual language deliberately rejects noisy supermarket-flyer clutter—no starburst promo stickers, no neon discount banners, no heavy drop shadows, and no decorative filler competing with numbers. Instead, cool paper-slate surfaces and pure white bordered cards frame high-contrast receipt ink, while warm Terracotta Clay marks FoodTrack's own identity and unit-price signal cleanly apart from every Spanish supermarket's brand color.",
+    "keyCharacteristics": [
+      "Receipt-grade clarity: Tabular numerals, bold effective prices, and deep terracotta unit prices (€/kg, €/L) make value comparisons instantaneous.",
+      "Brand-neutral store coding: FoodTrack's terracotta accent stays completely separate from Mercadona green, Lidl blue, Dia rose, and Ahorramás amber badges.",
+      "Crisp, nearly flat structure: Structural 1px borders and whisper-light card lift replace heavy ambient shadows.",
+      "Mobile-first, one-handed ergonomics: Generous hit targets, sticky top navigation, and comfortable vertical spacing support fast in-aisle checkoffs."
+    ],
+    "rules": [
+      {
+        "name": "The Store-Neutral Accent Rule",
+        "body": "FoodTrack's own UI accent must remain Terracotta Clay (#b84a27 / #9a3b1e) so it never collides with supermarket chain colors (Mercadona green, Lidl blue, Dia rose, Ahorramás amber). Audit test: no FoodTrack brand mark, unit price, or list-state indicator uses green, blue, rose, or amber.",
+        "section": "colors"
+      },
+      {
+        "name": "The Honest Price Signal Rule",
+        "body": "Only active promotions use Promo Crimson (#dc2626 / #fee2e2), and expired promotions falling back to regular price always wear Estimated Amber (#92400e / #fef3c7). Audit test: every estimated price badge and promo badge maps strictly to its pricing-domain flag.",
+        "section": "colors"
+      },
+      {
+        "name": "The Structural Border Rule",
+        "body": "Separation between surfaces is led by 1px hairline borders (#e2e8f0), with Card Whisper as the sole permitted shadow. Audit test: no card, button, or modal introduces medium/large drop shadows or colored glow halos.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use Terracotta Clay (#b84a27) and Terracotta Deep (#9a3b1e) for FoodTrack's brand mark, unit-price highlights, checkboxes, and \"En lista ✓\" states.",
+      "Do render every price, unit price, and count with tabular numerals (tabular-nums) so columns and cards align cleanly during fast scanning.",
+      "Do keep cards framed by 1px #e2e8f0 borders and Card Whisper (0 1px 2px 0 rgba(0, 0, 0, 0.05)) on the #f8fafc canvas.",
+      "Do keep all user-facing copy, packaging formats, and currency formatting in Spanish (es-ES, €/kg, €/L)."
+    ],
+    "donts": [
+      "Don't use green (#059669 / #065f46) or blue (#1e40af) as FoodTrack's general UI accent—those hues belong exclusively to Mercadona/sync-success and Lidl badges.",
+      "Don't add supermarket-flyer decoration such as starburst promo badges, neon discount banners, gradient text, or heavy drop shadows.",
+      "Don't nest bordered cards inside other bordered cards except for the inline category-reassignment drawer when actively toggled open.",
+      "Don't add quantity stepper controls to shopping-list rows; quantities remain intentionally captured via the inline note field."
+    ]
+  }
+}
