@@ -11,7 +11,7 @@ Personal supermarket price comparator for **Mercadona** and **Lidl** (Spain), bu
   - `category-rules.ts`: classifies Lidl items against Mercadona's canonical category tree (`Otros` fallback).
 - **Collectors & sync (`src/collectors/`, `src/sync/`):**
   - `MercadonaCollector`: syncs Mercadona's category tree and live product catalog (`MERCADONA_WAREHOUSE`, default `mad1`).
-  - `LidlCollector`: parses Lidl weekly offers (`data-grid-data`), skips Lidl-Plus-only items without a general price, and stores `oldPrice` + validity dates.
+  - `LidlCollector`: paginates Lidl's in-store search API (`/q/api/search`, `LIDL_SEARCH_URL`), filters to food items, skips Lidl-Plus-only items without a general price, and stores `oldPrice` + validity dates.
   - `run-sync.ts`: upserts products without overwriting manual categories (`category_source = 'manual'`), logs `sync_runs`, and writes `price_history` only on price changes.
 - **UI views:**
   - `/` — Search & Comparator (accent-insensitive across name, brand, and category; sort by €/kg or €/L, total price, most frequent, recently purchased; inline category reassignment).
