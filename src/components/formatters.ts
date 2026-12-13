@@ -2,23 +2,23 @@ import type { Supermarket, UnitType } from "@/domain/types";
 
 export const SUPERMARKET_META: Record<
   Supermarket,
-  { label: string; badgeClass: string }
+  { label: string; indicatorClass: string }
 > = {
   mercadona: {
     label: "Mercadona",
-    badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    indicatorClass: "bg-emerald-600",
   },
   lidl: {
     label: "Lidl",
-    badgeClass: "bg-blue-100 text-blue-800 border-blue-200",
+    indicatorClass: "bg-blue-700",
   },
   dia: {
     label: "Dia",
-    badgeClass: "bg-rose-100 text-rose-800 border-rose-200",
+    indicatorClass: "bg-rose-600",
   },
   ahorramas: {
     label: "Ahorramás",
-    badgeClass: "bg-amber-100 text-amber-800 border-amber-200",
+    indicatorClass: "bg-amber-600",
   },
 };
 
@@ -41,6 +41,42 @@ export function formatUnitPrice(
   }
   const unitLabel = unitType === "kg" ? "kg" : unitType === "l" ? "L" : "ud";
   return `${formatEuro(unitPrice)}/${unitLabel}`;
+}
+
+export function formatShortDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("es-ES", {
+    day: "numeric",
+    month: "short",
+  }).format(date);
+}
+
+export function formatShortDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("es-ES", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export function formatDuration(
+  startedAt: string,
+  finishedAt: string | null,
+): string | null {
+  if (!finishedAt) return null;
+  const start = new Date(startedAt).getTime();
+  const end = new Date(finishedAt).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null;
+  const seconds = Math.round((end - start) / 1000);
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  const remSeconds = seconds % 60;
+  return remSeconds > 0 ? `${minutes} m ${remSeconds} s` : `${minutes} m`;
 }
 
 export interface CategoryOption {
@@ -72,6 +108,7 @@ export interface ProductListItem {
   lastPurchasedAt: string | null;
   regularPrice: number | null;
   promoPrice: number | null;
+  promoValidUntil?: string | null;
   effectivePrice: number | null;
   isPromo: boolean;
   isEstimated: boolean;

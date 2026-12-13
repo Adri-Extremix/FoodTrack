@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Supermarket } from "@/domain/types";
-import { CategoryOptions } from "./category-options";
+import { CategoryCombobox } from "./category-combobox";
+import { SupermarketMark } from "./supermarket-mark";
 import {
+  formatDuration,
   formatEuro,
+  formatShortDateTime,
   SUPERMARKET_META,
   type CategoryOption,
   type ProductListItem,
@@ -27,6 +30,9 @@ const SYNC_STATUS_LABEL: Record<SyncRunRow["status"], string> = {
   failed: "Error",
   running: "En curso",
 };
+
+const INBOX_PAGE_SIZE = 50;
+const STALE_SYNC_MS = 4 * 24 * 60 * 60 * 1000;
 
 interface RecentMove {
   product: ProductListItem;
@@ -70,78 +76,195 @@ function InboxThumbnail({
 export function ManagementView() {
   const [uncategorized, setUncategorized] = useState<ProductListItem[]>([]);
   const [uncategorizedTotal, setUncategorizedTotal] = useState(0);
+  const [inboxQuery, setInboxQuery] = useState("");
+  const [debouncedInboxQuery, setDebouncedInboxQuery] = useState("");
+  const [inboxStore, setInboxStore] = useState<"" | "mercadona" | "lidl">("");
+  const [inboxLoading, setInboxLoading] = useState(true);
+  const [inboxError, setInboxError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+
   const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [runs, setRuns] = useState<SyncRunRow[]>([]);
   const [counts, setCounts] = useState<
     Array<{ supermarket: Supermarket; total: number }>
   >([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
   const [recentMove, setRecentMove] = useState<RecentMove | null>(null);
-  const [reloadTick, setReloadTick] = useState(0);
+  const [overviewReloadTick, setOverviewReloadTick] = useState(0);
+  const [inboxReloadTick, setInboxReloadTick] = useState(0);
 
   const recentMoveRef = useRef<RecentMove | null>(null);
 
+  // Clean up undo toast timer ONLY on component unmount (not on filter changes)
+  useEffect(() => {
+    return () => {
+      if (recentMoveRef.current) {
+        clearTimeout(recentMoveRef.current.timerId);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedInboxQuery(inboxQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [inboxQuery]);
+
+  // Independent fetch for summary counts, sync history, and categories
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    setOverviewLoading(true);
 
-    Promise.all([
-      fetch("/api/products?uncategorized=true&limit=100"),
-      fetch("/api/categories"),
-      fetch("/api/sync-runs"),
-    ])
-      .then(async ([prodRes, catRes, syncRes]) => {
-        if (!prodRes.ok || !catRes.ok || !syncRes.ok) {
-          throw new Error("No se pudieron cargar los datos del catálogo");
+    fetch("/api/sync-runs")
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error("No se pudo cargar el estado de sincronizaciones");
         }
-        return (await Promise.all([
-          prodRes.json(),
-          catRes.json(),
-          syncRes.json(),
-        ])) as [
-          { items?: ProductListItem[]; total?: number },
-          { items?: CategoryOption[] },
-          {
-            runs?: SyncRunRow[];
-            counts?: Array<{ supermarket: Supermarket; total: number }>;
-          },
-        ];
+        return (await res.json()) as {
+          runs?: SyncRunRow[];
+          counts?: Array<{ supermarket: Supermarket; total: number }>;
+        };
       })
-      .then(([prodData, catData, syncData]) => {
+      .then((syncData) => {
         if (cancelled) return;
-        const items = prodData.items ?? [];
-        setUncategorized(items);
-        setUncategorizedTotal(prodData.total ?? items.length);
-        setCategories((catData.items ?? []).filter((c) => c.slug !== "otros"));
         setRuns(syncData.runs ?? []);
         setCounts(syncData.counts ?? []);
-        setError(null);
+        setOverviewError(null);
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(
+        setOverviewError(
           err instanceof Error
             ? err.message
             : "No se pudo conectar con el servidor",
         );
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setOverviewLoading(false);
+      });
+
+    fetch("/api/categories")
+      .then(async (res) => {
+        if (!res.ok) throw new Error("No se cargaron las categorías");
+        return (await res.json()) as { items?: CategoryOption[] };
+      })
+      .then((catData) => {
+        if (cancelled) return;
+        setCategories((catData.items ?? []).filter((c) => c.slug !== "otros"));
+        setCategoriesError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setCategoriesError(
+          err instanceof Error
+            ? err.message
+            : "No se cargaron las categorías",
+        );
       });
 
     return () => {
       cancelled = true;
-      if (recentMoveRef.current) {
-        clearTimeout(recentMoveRef.current.timerId);
-      }
     };
-  }, [reloadTick]);
+  }, [overviewReloadTick]);
 
-  async function assignCategory(product: ProductListItem, categoryId: number) {
-    if (busyIds[product.id]) return;
+  // Independent server-backed fetch for the uncategorized inbox (supports store + q)
+  useEffect(() => {
+    const controller = new AbortController();
+    setInboxLoading(true);
+
+    const params = new URLSearchParams({
+      uncategorized: "true",
+      limit: String(INBOX_PAGE_SIZE),
+      offset: "0",
+    });
+    if (inboxStore) params.set("supermarket", inboxStore);
+    if (debouncedInboxQuery) params.set("q", debouncedInboxQuery);
+
+    fetch(`/api/products?${params.toString()}`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error("No se pudo cargar la bandeja sin clasificar");
+        }
+        return (await res.json()) as {
+          items?: ProductListItem[];
+          total?: number;
+        };
+      })
+      .then((prodData) => {
+        const items = prodData.items ?? [];
+        setUncategorized(items);
+        setUncategorizedTotal(prodData.total ?? items.length);
+        setInboxError(null);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setInboxError(
+          err instanceof Error
+            ? err.message
+            : "No se pudo cargar la bandeja sin clasificar",
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setInboxLoading(false);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [inboxStore, debouncedInboxQuery, inboxReloadTick]);
+
+  async function loadMoreInbox() {
+    if (loadingMore || inboxLoading || uncategorized.length >= uncategorizedTotal)
+      return;
+    setLoadingMore(true);
+    setActionError(null);
+    try {
+      const params = new URLSearchParams({
+        uncategorized: "true",
+        limit: String(INBOX_PAGE_SIZE),
+        offset: String(uncategorized.length),
+      });
+      if (inboxStore) params.set("supermarket", inboxStore);
+      if (debouncedInboxQuery) params.set("q", debouncedInboxQuery);
+
+      const res = await fetch(`/api/products?${params.toString()}`);
+      if (!res.ok) {
+        throw new Error("No se pudieron cargar más productos pendientes.");
+      }
+      const data = (await res.json()) as {
+        items?: ProductListItem[];
+        total?: number;
+      };
+      const batch = data.items ?? [];
+      setUncategorized((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...batch.filter((p) => !seen.has(p.id))];
+      });
+      if (typeof data.total === "number") {
+        setUncategorizedTotal(data.total);
+      }
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "No se pudieron cargar más productos pendientes.",
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  async function assignCategory(
+    product: ProductListItem,
+    categoryId: number | null,
+  ) {
+    if (categoryId === null || busyIds[product.id]) return;
     setBusyIds((prev) => ({ ...prev, [product.id]: true }));
     setActionError(null);
 
@@ -205,8 +328,7 @@ export function ManagementView() {
       if (!res.ok) {
         throw new Error("No se pudo deshacer el cambio de categoría.");
       }
-      setUncategorized((prev) => [active.product, ...prev]);
-      setUncategorizedTotal((prev) => prev + 1);
+      setInboxReloadTick((v) => v + 1);
     } catch (err) {
       setActionError(
         err instanceof Error
@@ -216,7 +338,38 @@ export function ManagementView() {
     }
   }
 
-  const noCatalogYet = !loading && counts.length === 0 && runs.length === 0;
+  // Surface top-level health warning when any store's latest run failed or is >4 days old
+  const syncWarnings: string[] = [];
+  if (!overviewLoading && runs.length > 0) {
+    const latestByStore = new Map<Supermarket, SyncRunRow>();
+    const latestSuccessByStore = new Map<Supermarket, SyncRunRow>();
+    for (const run of runs) {
+      if (!latestByStore.has(run.supermarket)) {
+        latestByStore.set(run.supermarket, run);
+      }
+      if (run.status === "success" && !latestSuccessByStore.has(run.supermarket)) {
+        latestSuccessByStore.set(run.supermarket, run);
+      }
+    }
+    const nowMs = Date.now();
+    for (const [market, latest] of latestByStore.entries()) {
+      const label = SUPERMARKET_META[market].label;
+      if (latest.status === "failed") {
+        syncWarnings.push(`La última actualización de ${label} falló.`);
+      } else {
+        const lastOk = latestSuccessByStore.get(market);
+        if (lastOk && nowMs - new Date(lastOk.startedAt).getTime() > STALE_SYNC_MS) {
+          syncWarnings.push(
+            `Los precios de ${label} llevan más de 4 días sin actualizarse.`,
+          );
+        }
+      }
+    }
+  }
+
+  const noCatalogYet = !overviewLoading && counts.length === 0 && runs.length === 0;
+  const summaryColsClass =
+    counts.length > 2 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2";
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -230,27 +383,24 @@ export function ManagementView() {
         </p>
       </div>
 
-      {error && (
+      {overviewError && (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"
         >
-          <span>{error}</span>
+          <span>{overviewError}</span>
           <button
             type="button"
-            onClick={() => setReloadTick((v) => v + 1)}
-            className="min-h-10 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
+            onClick={() => setOverviewReloadTick((v) => v + 1)}
+            className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
           >
             Reintentar
           </button>
         </div>
       )}
 
-      {loading ? (
-        <section
-          aria-hidden="true"
-          className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-        >
+      {overviewLoading ? (
+        <section aria-hidden="true" className="grid grid-cols-2 gap-3">
           {Array.from({ length: 2 }).map((_, index) => (
             <div
               key={index}
@@ -264,28 +414,35 @@ export function ManagementView() {
         </section>
       ) : (
         counts.length > 0 && (
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {counts.map((c) => {
-              const meta = SUPERMARKET_META[c.supermarket];
-              return (
-                <div
-                  key={c.supermarket}
-                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-                >
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
-                  >
-                    {meta.label}
-                  </span>
-                  <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
-                    {c.total}
-                  </p>
-                  <p className="text-xs text-slate-500">productos activos</p>
-                </div>
-              );
-            })}
+          <section className={`grid gap-3 ${summaryColsClass}`}>
+            {counts.map((c) => (
+              <div
+                key={c.supermarket}
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+              >
+                <SupermarketMark supermarket={c.supermarket} variant="heading" />
+                <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
+                  {c.total}
+                </p>
+                <p className="text-xs text-slate-500">productos activos</p>
+              </div>
+            ))}
           </section>
         )
+      )}
+
+      {syncWarnings.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+        >
+          <p className="font-semibold">Aviso de actualización del catálogo</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            {syncWarnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
@@ -300,11 +457,67 @@ export function ManagementView() {
             </p>
           </div>
           <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700">
-            {loading ? "…" : uncategorizedTotal}
+            {inboxLoading ? "…" : uncategorizedTotal}
           </span>
         </div>
 
-        {loading ? (
+        {!noCatalogYet && (
+          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="search"
+              aria-label="Filtrar productos sin clasificar"
+              value={inboxQuery}
+              onChange={(e) => setInboxQuery(e.target.value)}
+              placeholder="Buscar en bandeja..."
+              className="min-h-10 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-500 focus:border-slate-900 focus:bg-white sm:min-h-9"
+            />
+            <div
+              role="group"
+              aria-label="Filtrar bandeja por supermercado"
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100 p-0.5"
+            >
+              {(
+                [
+                  { value: "", label: "Todos" },
+                  { value: "mercadona", label: "Mercadona" },
+                  { value: "lidl", label: "Lidl" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  aria-pressed={inboxStore === opt.value}
+                  onClick={() => setInboxStore(opt.value)}
+                  className={`min-h-9 cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition sm:min-h-7 ${
+                    inboxStore === opt.value
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "text-slate-700 hover:text-slate-900"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {inboxError && (
+          <div
+            role="alert"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+          >
+            <span>{inboxError}</span>
+            <button
+              type="button"
+              onClick={() => setInboxReloadTick((v) => v + 1)}
+              className="cursor-pointer font-semibold underline underline-offset-2"
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
+
+        {inboxLoading ? (
           <div aria-hidden="true" className="divide-y divide-slate-100">
             {Array.from({ length: 3 }).map((_, index) => (
               <div
@@ -328,7 +541,9 @@ export function ManagementView() {
           </p>
         ) : uncategorized.length === 0 ? (
           <p className="py-4 text-center text-xs text-slate-500">
-            Todo clasificado. No hay productos pendientes en &ldquo;Otros&rdquo;.
+            {debouncedInboxQuery || inboxStore
+              ? "Ningún producto pendiente coincide con este filtro."
+              : "Todo clasificado. No hay productos pendientes en “Otros”."}
           </p>
         ) : (
           <>
@@ -349,11 +564,7 @@ export function ManagementView() {
                       />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
-                          >
-                            {meta.label}
-                          </span>
+                          <SupermarketMark supermarket={product.supermarket} />
                           <span className="text-xs font-medium tabular-nums text-slate-700">
                             {formatEuro(product.effectivePrice)}
                           </span>
@@ -390,33 +601,37 @@ export function ManagementView() {
                       </div>
                     </div>
 
-                    <select
-                      aria-label={`Mover ${product.name} a categoría`}
+                    <CategoryCombobox
+                      categories={categories}
+                      value={null}
+                      onChange={(id) => void assignCategory(product, id)}
+                      placeholder={
+                        isBusy ? "Guardando..." : "Mover a categoría..."
+                      }
+                      ariaLabel={`Mover ${product.name} a categoría`}
                       disabled={isBusy}
-                      defaultValue=""
-                      onChange={(e) => {
-                        const id = Number.parseInt(e.target.value, 10);
-                        if (Number.isInteger(id)) {
-                          void assignCategory(product, id);
-                        }
-                      }}
-                      className="min-h-11 shrink-0 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 disabled:opacity-50 sm:min-h-9 sm:w-60"
-                    >
-                      <option value="" disabled>
-                        {isBusy ? "Guardando..." : "Mover a categoría..."}
-                      </option>
-                      <CategoryOptions categories={categories} />
-                    </select>
+                      error={categoriesError}
+                      onRetryLoad={() => setOverviewReloadTick((v) => v + 1)}
+                      className="shrink-0 sm:w-60"
+                    />
                   </li>
                 );
               })}
             </ul>
 
             {uncategorizedTotal > uncategorized.length && (
-              <p className="mt-3 border-t border-slate-100 pt-3 text-center text-xs text-slate-500">
-                Mostrando los primeros {uncategorized.length} de{" "}
-                {uncategorizedTotal} productos pendientes.
-              </p>
+              <div className="mt-3 flex justify-center border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => void loadMoreInbox()}
+                  className="min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold tabular-nums text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:min-h-9"
+                >
+                  {loadingMore
+                    ? "Cargando..."
+                    : `Cargar más (${uncategorizedTotal - uncategorized.length} restantes)`}
+                </button>
+              </div>
             )}
           </>
         )}
@@ -427,7 +642,7 @@ export function ManagementView() {
           Últimas actualizaciones automáticas
         </h2>
 
-        {loading ? (
+        {overviewLoading ? (
           <div aria-hidden="true" className="space-y-3">
             {Array.from({ length: 2 }).map((_, index) => (
               <div
@@ -448,19 +663,14 @@ export function ManagementView() {
           </p>
         ) : (
           <>
-            {/* Mobile stacked cards — avoids horizontal table scrolling on 390px */}
             <ul className="divide-y divide-slate-100 sm:hidden">
               {runs.map((run) => {
-                const meta = SUPERMARKET_META[run.supermarket];
+                const duration = formatDuration(run.startedAt, run.finishedAt);
                 return (
                   <li key={run.id} className="space-y-1.5 py-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
-                        >
-                          {meta.label}
-                        </span>
+                        <SupermarketMark supermarket={run.supermarket} />
                         <span
                           className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                             run.status === "success"
@@ -474,7 +684,8 @@ export function ManagementView() {
                         </span>
                       </div>
                       <span className="tabular-nums text-slate-500">
-                        {new Date(run.startedAt).toLocaleString("es-ES")}
+                        {formatShortDateTime(run.startedAt)}
+                        {duration ? ` · ${duration}` : ""}
                       </span>
                     </div>
                     <p className="tabular-nums text-slate-600">
@@ -496,30 +707,28 @@ export function ManagementView() {
               })}
             </ul>
 
-            {/* Desktop table */}
             <div className="hidden overflow-x-auto sm:block">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 text-slate-500">
                   <tr>
                     <th className="py-2 pr-3">Supermercado</th>
                     <th className="py-2 pr-3">Estado</th>
-                    <th className="py-2 pr-3">
-                      Revisados / Nuevos / Actualizados
-                    </th>
-                    <th className="py-2">Inicio</th>
+                    <th className="py-2 pr-3 text-right">Revisados</th>
+                    <th className="py-2 pr-3 text-right">Nuevos</th>
+                    <th className="py-2 pr-3 text-right">Act.</th>
+                    <th className="py-2 text-right">Fecha y duración</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {runs.map((run) => {
-                    const meta = SUPERMARKET_META[run.supermarket];
+                    const duration = formatDuration(
+                      run.startedAt,
+                      run.finishedAt,
+                    );
                     return (
                       <tr key={run.id}>
                         <td className="py-2.5 pr-3">
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
-                          >
-                            {meta.label}
-                          </span>
+                          <SupermarketMark supermarket={run.supermarket} />
                         </td>
                         <td className="py-2.5 pr-3">
                           <span
@@ -544,12 +753,18 @@ export function ManagementView() {
                             </details>
                           )}
                         </td>
-                        <td className="py-2.5 pr-3 tabular-nums text-slate-600">
-                          {run.itemsProcessed} / {run.itemsCreated} /{" "}
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-slate-600">
+                          {run.itemsProcessed}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-slate-600">
+                          {run.itemsCreated}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-slate-600">
                           {run.itemsUpdated}
                         </td>
-                        <td className="py-2.5 tabular-nums text-slate-500">
-                          {new Date(run.startedAt).toLocaleString("es-ES")}
+                        <td className="py-2.5 text-right tabular-nums text-slate-500">
+                          {formatShortDateTime(run.startedAt)}
+                          {duration ? ` · ${duration}` : ""}
                         </td>
                       </tr>
                     );
@@ -567,7 +782,7 @@ export function ManagementView() {
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-white shadow-md"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-white shadow-xs"
             >
               <span className="truncate">
                 Movido{" "}
@@ -589,7 +804,7 @@ export function ManagementView() {
           {actionError && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 shadow-md"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 shadow-xs"
             >
               <span>{actionError}</span>
               <button

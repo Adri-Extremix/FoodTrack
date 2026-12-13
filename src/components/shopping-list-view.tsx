@@ -3,8 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Supermarket, UnitType } from "@/domain/types";
-import { formatEuro, formatUnitPrice, SUPERMARKET_META } from "./formatters";
-import { notifyShoppingListChanged } from "./list-sync";
+import { EstimatedBadge } from "./estimated-badge";
+import { formatEuro, formatUnitPrice } from "./formatters";
+import { SupermarketMark } from "./supermarket-mark";
+import {
+  clearPendingListDelete,
+  isListItemPendingDelete,
+  markPendingListDelete,
+  notifyShoppingListChanged,
+} from "./list-sync";
 
 interface ShoppingItem {
   id: string;
@@ -24,6 +31,7 @@ interface ShoppingItem {
 }
 
 type NoteStatus = "idle" | "saving" | "saved" | "error";
+type ClearScope = "all" | Supermarket;
 
 interface PendingRemoval {
   item: ShoppingItem;
@@ -31,34 +39,73 @@ interface PendingRemoval {
   timerId: ReturnType<typeof setTimeout>;
 }
 
-function computeSubtotals(list: ShoppingItem[]): Record<string, number> {
-  const totals: Record<string, number> = {};
+const NOTE_MAX_LENGTH = 140;
+const ROLLING_SETTLE_MS = 2500;
+const POLL_INTERVAL_MS = 30000;
+
+function computeTotals(list: ShoppingItem[]) {
+  const totalByStore: Record<string, number> = {};
+  const pendingByStore: Record<string, number> = {};
+  let grandTotal = 0;
+  let pendingTotal = 0;
+  let unpricedCount = 0;
+
   for (const item of list) {
-    if (item.effectivePrice !== null) {
-      totals[item.supermarket] =
-        (totals[item.supermarket] ?? 0) + item.effectivePrice;
+    if (item.effectivePrice === null) {
+      unpricedCount += 1;
+      continue;
+    }
+    totalByStore[item.supermarket] =
+      (totalByStore[item.supermarket] ?? 0) + item.effectivePrice;
+    grandTotal += item.effectivePrice;
+    if (!item.checked) {
+      pendingByStore[item.supermarket] =
+        (pendingByStore[item.supermarket] ?? 0) + item.effectivePrice;
+      pendingTotal += item.effectivePrice;
     }
   }
-  return totals;
+
+  return {
+    totalByStore,
+    pendingByStore,
+    grandTotal,
+    pendingTotal,
+    unpricedCount,
+  };
+}
+
+function formatClockTime(date: Date): string {
+  return new Intl.DateTimeFormat("es-ES", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
 }
 
 export function ShoppingListView() {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [autoFocusNoteId, setAutoFocusNoteId] = useState<string | null>(null);
   const [noteStatus, setNoteStatus] = useState<Record<string, NoteStatus>>({});
   const [pendingIds, setPendingIds] = useState<Record<string, boolean>>({});
-  const [confirmClear, setConfirmClear] = useState(false);
-  const [clearing, setClearing] = useState(false);
+  const [settlingIds, setSettlingIds] = useState<Record<string, boolean>>({});
+  const [confirmClearScope, setConfirmClearScope] =
+    useState<ClearScope | null>(null);
+  const [clearingScope, setClearingScope] = useState<ClearScope | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(
     null,
   );
 
   const noteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const rollingSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const dirtyNotesRef = useRef<Record<string, string>>({});
   const pendingRemovalRef = useRef<PendingRemoval | null>(null);
 
@@ -82,7 +129,7 @@ export function ShoppingListView() {
       void fetch(`/api/shopping-list/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notes: value.trim() }),
+        body: JSON.stringify({ notes: value.trim().slice(0, NOTE_MAX_LENGTH) }),
         keepalive: true,
       });
     }
@@ -104,16 +151,21 @@ export function ShoppingListView() {
         if (!res.ok) {
           throw new Error(data.error ?? "No se pudo cargar la lista");
         }
-        const nextItems = data.items ?? [];
+        const nextItems = (data.items ?? []).filter(
+          (item) => !isListItemPendingDelete(item.id),
+        );
         setItems(nextItems);
         syncNavCount(nextItems);
+        setLastSyncedAt(formatClockTime(new Date()));
         setError(null);
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "No se pudo conectar con la lista",
-        );
+        if (!silent) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "No se pudo conectar con la lista",
+          );
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -132,6 +184,7 @@ export function ShoppingListView() {
         flushDirtyNotes();
       }
     };
+
     const onPageHide = () => {
       flushDirtyNotes();
       if (pendingRemovalRef.current) {
@@ -141,16 +194,38 @@ export function ShoppingListView() {
         void fetch(`/api/shopping-list/${target.item.id}`, {
           method: "DELETE",
           keepalive: true,
+        }).finally(() => {
+          clearPendingListDelete(target.item.id, target.item.productId);
         });
       }
     };
+
+    // Lightweight visibility-aware polling so concurrent household shoppers stay in sync
+    const pollInterval = setInterval(() => {
+      if (
+        document.visibilityState !== "visible" ||
+        pendingRemovalRef.current !== null ||
+        Object.keys(dirtyNotesRef.current).length > 0
+      ) {
+        return;
+      }
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === "INPUT" || activeTag === "TEXTAREA") {
+        return;
+      }
+      void refreshList(true);
+    }, POLL_INTERVAL_MS);
 
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
 
     return () => {
+      clearInterval(pollInterval);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
+      if (rollingSettleTimerRef.current) {
+        clearTimeout(rollingSettleTimerRef.current);
+      }
       flushDirtyNotes();
       if (pendingRemovalRef.current) {
         clearTimeout(pendingRemovalRef.current.timerId);
@@ -159,16 +234,42 @@ export function ShoppingListView() {
         void fetch(`/api/shopping-list/${target.item.id}`, {
           method: "DELETE",
           keepalive: true,
+        }).finally(() => {
+          clearPendingListDelete(target.item.id, target.item.productId);
         });
       }
     };
   }, [refreshList, flushDirtyNotes]);
+
+  function scheduleRollingSettle() {
+    if (rollingSettleTimerRef.current) {
+      clearTimeout(rollingSettleTimerRef.current);
+    }
+    rollingSettleTimerRef.current = setTimeout(() => {
+      rollingSettleTimerRef.current = null;
+      setSettlingIds({});
+    }, ROLLING_SETTLE_MS);
+  }
 
   async function toggleChecked(item: ShoppingItem) {
     if (pendingIds[item.id]) return;
     const nextChecked = !item.checked;
     setActionError(null);
     setPendingIds((prev) => ({ ...prev, [item.id]: true }));
+
+    // Shared rolling inactivity timer prevents rows from jumping mid-sequence
+    if (nextChecked) {
+      setSettlingIds((prev) => ({ ...prev, [item.id]: true }));
+      scheduleRollingSettle();
+    } else {
+      setSettlingIds((prev) => {
+        if (!prev[item.id]) return prev;
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+    }
+
     setItems((prev) => {
       const updated = prev.map((i) =>
         i.id === item.id ? { ...i, checked: nextChecked } : i,
@@ -187,7 +288,11 @@ export function ShoppingListView() {
         throw new Error("No se pudo guardar el cambio. Comprueba tu conexión.");
       }
     } catch (err) {
-      // Rollback optimistic update on failure
+      setSettlingIds((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
       setItems((prev) => {
         const reverted = prev.map((i) =>
           i.id === item.id ? { ...i, checked: item.checked } : i,
@@ -215,12 +320,21 @@ export function ShoppingListView() {
       delete noteTimers.current[item.id];
     }
 
-    const raw = explicitValue ?? draftNotes[item.id] ?? item.notes ?? "";
+    const raw = (explicitValue ?? draftNotes[item.id] ?? item.notes ?? "").slice(
+      0,
+      NOTE_MAX_LENGTH,
+    );
     const normalized = raw.trim() || null;
     const current = item.notes?.trim() || null;
 
     if (normalized === current) {
       delete dirtyNotesRef.current[item.id];
+      setDraftNotes((prev) => {
+        if (!(item.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
       if (!normalized) {
         setOpenNotes((prev) => ({ ...prev, [item.id]: false }));
       }
@@ -238,6 +352,12 @@ export function ShoppingListView() {
         throw new Error("Error al guardar la nota");
       }
       delete dirtyNotesRef.current[item.id];
+      setDraftNotes((prev) => {
+        if (!(item.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
       setItems((prev) =>
         prev.map((i) =>
           i.id === item.id ? { ...i, notes: normalized } : i,
@@ -259,13 +379,14 @@ export function ShoppingListView() {
   }
 
   function handleNoteChange(item: ShoppingItem, value: string) {
-    setDraftNotes((prev) => ({ ...prev, [item.id]: value }));
-    dirtyNotesRef.current[item.id] = value;
+    const clamped = value.slice(0, NOTE_MAX_LENGTH);
+    setDraftNotes((prev) => ({ ...prev, [item.id]: clamped }));
+    dirtyNotesRef.current[item.id] = clamped;
     if (noteTimers.current[item.id]) {
       clearTimeout(noteTimers.current[item.id]);
     }
     noteTimers.current[item.id] = setTimeout(() => {
-      void saveNote(item, value);
+      void saveNote(item, clamped);
     }, 600);
   }
 
@@ -277,8 +398,9 @@ export function ShoppingListView() {
       if (!res.ok) {
         throw new Error("No se pudo quitar el producto de la lista.");
       }
+      clearPendingListDelete(target.item.id, target.item.productId);
     } catch (err) {
-      // Restore item if server deletion fails
+      clearPendingListDelete(target.item.id, target.item.productId);
       setItems((prev) => {
         if (prev.some((i) => i.id === target.item.id)) return prev;
         const copy = [...prev];
@@ -296,6 +418,7 @@ export function ShoppingListView() {
 
   function removeItem(item: ShoppingItem) {
     setActionError(null);
+    setOpenMenuId(null);
     delete dirtyNotesRef.current[item.id];
     if (noteTimers.current[item.id]) {
       clearTimeout(noteTimers.current[item.id]);
@@ -313,6 +436,7 @@ export function ShoppingListView() {
     const index = items.findIndex((i) => i.id === item.id);
     if (index === -1) return;
 
+    markPendingListDelete(item.id, item.productId);
     const nextItems = items.filter((i) => i.id !== item.id);
     setItems(nextItems);
     syncNavCount(nextItems);
@@ -334,6 +458,7 @@ export function ShoppingListView() {
     const active = pendingRemovalRef.current;
     if (!active) return;
     clearTimeout(active.timerId);
+    clearPendingListDelete(active.item.id, active.item.productId);
     pendingRemovalRef.current = null;
     setPendingRemoval(null);
     setItems((prev) => {
@@ -345,54 +470,121 @@ export function ShoppingListView() {
     });
   }
 
-  async function clearChecked() {
-    if (clearing) return;
-    setClearing(true);
+  async function clearChecked(scope: ClearScope) {
+    if (clearingScope) return;
+    setClearingScope(scope);
     setActionError(null);
     try {
-      const res = await fetch("/api/shopping-list?checkedOnly=true", {
+      const query =
+        scope === "all"
+          ? "checkedOnly=true"
+          : `checkedOnly=true&supermarket=${encodeURIComponent(scope)}`;
+      const res = await fetch(`/api/shopping-list?${query}`, {
         method: "DELETE",
       });
       if (!res.ok) {
-        throw new Error("No se pudieron limpiar los productos tachados.");
+        throw new Error("No se pudieron vaciar los productos del carro.");
       }
-      setConfirmClear(false);
+      setConfirmClearScope(null);
       await refreshList(true);
     } catch (err) {
       setActionError(
         err instanceof Error
           ? err.message
-          : "No se pudieron limpiar los productos tachados.",
+          : "No se pudieron vaciar los productos del carro.",
       );
     } finally {
-      setClearing(false);
+      setClearingScope(null);
     }
   }
 
+  function renderClearControls(
+    scope: ClearScope,
+    count: number,
+    compact = false,
+  ) {
+    if (count === 0) return null;
+    const isConfirming = confirmClearScope === scope;
+    const isBusy = clearingScope === scope;
+
+    if (!isConfirming) {
+      return (
+        <button
+          type="button"
+          onClick={() => setConfirmClearScope(scope)}
+          className={`cursor-pointer rounded-xl border border-slate-300 bg-slate-50 font-semibold text-slate-700 transition hover:bg-slate-100 active:translate-y-px ${
+            compact
+              ? "min-h-9 px-2.5 py-1 text-[11px] sm:min-h-7"
+              : "min-h-11 px-3.5 py-2 text-xs sm:min-h-9"
+          }`}
+        >
+          Vaciar carro ({count})
+        </button>
+      );
+    }
+
+    return (
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => void clearChecked(scope)}
+          className={`cursor-pointer rounded-xl bg-red-600 font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 ${
+            compact
+              ? "min-h-9 px-2.5 py-1 text-[11px] sm:min-h-7"
+              : "min-h-11 px-3 py-2 text-xs sm:min-h-9"
+          }`}
+        >
+          {isBusy ? "Vaciando..." : `Confirmar vaciado (${count})`}
+        </button>
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => setConfirmClearScope(null)}
+          className={`cursor-pointer rounded-xl border border-slate-300 bg-white font-medium text-slate-600 transition hover:bg-slate-50 ${
+            compact
+              ? "min-h-9 px-2.5 py-1 text-[11px] sm:min-h-7"
+              : "min-h-11 px-3 py-2 text-xs sm:min-h-9"
+          }`}
+        >
+          Cancelar
+        </button>
+      </div>
+    );
+  }
+
   function renderItemRow(item: ShoppingItem) {
+    const checkboxId = `list-item-${item.id}`;
     const unitLabel = formatUnitPrice(item.unitPrice, item.unitType);
     const noteValue = draftNotes[item.id] ?? item.notes ?? "";
     const hasNote = Boolean(noteValue.trim());
-    const showNoteInput = Boolean(openNotes[item.id]) || hasNote;
+    const showNoteInput =
+      !item.checked && (Boolean(openNotes[item.id]) || hasNote);
+    const menuOpen = openMenuId === item.id;
     const status = noteStatus[item.id] ?? "idle";
 
     return (
       <li
         key={item.id}
-        className={`p-3.5 sm:p-4 ${item.checked ? "bg-slate-50/80" : ""}`}
+        className={`px-3.5 py-3 sm:px-4 sm:py-3.5 ${
+          item.checked ? "bg-slate-50/80" : ""
+        }`}
       >
-        <div className="flex items-start justify-between gap-2">
-          <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-              <input
-                type="checkbox"
-                checked={item.checked}
-                disabled={Boolean(pendingIds[item.id])}
-                onChange={() => void toggleChecked(item)}
-                className="h-5 w-5 rounded border-slate-300 accent-accent"
-              />
-            </span>
-            <span className="min-w-0 flex-1">
+        <div className="flex items-start gap-3">
+          {/* Checkbox + label strictly wrap non-interactive item text (no nested buttons) */}
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+            <input
+              id={checkboxId}
+              type="checkbox"
+              checked={item.checked}
+              disabled={Boolean(pendingIds[item.id])}
+              onChange={() => void toggleChecked(item)}
+              className="h-5 w-5 cursor-pointer rounded border-slate-300 accent-accent"
+            />
+          </span>
+
+          <div className="min-w-0 flex-1">
+            <label htmlFor={checkboxId} className="block cursor-pointer">
               <span
                 className={`block text-sm font-semibold leading-snug ${
                   item.checked
@@ -402,94 +594,133 @@ export function ShoppingListView() {
               >
                 {item.name}
               </span>
-              <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs tabular-nums text-slate-600">
-                {item.packagingText && <span>{item.packagingText} ·</span>}
+              <span className="mt-0.5 block text-xs tabular-nums text-slate-600">
+                {item.packagingText ? `${item.packagingText} · ` : ""}
                 <span className="font-medium text-slate-800">
                   {formatEuro(item.effectivePrice)}
                 </span>
-                {unitLabel && <span>· {unitLabel}</span>}
+                {unitLabel ? ` · ${unitLabel}` : ""}
+              </span>
+            </label>
+
+            {(item.isPromo || item.isEstimated) && (
+              <div className="mt-1.5 flex flex-wrap items-start gap-1.5">
                 {item.isPromo && (
                   <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
                     Oferta
                   </span>
                 )}
-                {item.isEstimated && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                    Estimado
+                {item.isEstimated && <EstimatedBadge />}
+              </div>
+            )}
+
+            {item.checked && hasNote && (
+              <p className="mt-1.5 text-xs text-slate-600">Nota: {noteValue}</p>
+            )}
+
+            {showNoteInput && (
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  type="text"
+                  autoFocus={autoFocusNoteId === item.id}
+                  maxLength={NOTE_MAX_LENGTH}
+                  aria-label={`Nota para ${item.name}`}
+                  value={noteValue}
+                  onChange={(e) => handleNoteChange(item, e.target.value)}
+                  onBlur={() => {
+                    if (autoFocusNoteId === item.id) setAutoFocusNoteId(null);
+                    void saveNote(item);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder="Ej. 2 briks, maduros..."
+                  className="min-h-10 w-full max-w-sm rounded-lg border border-transparent bg-slate-100/80 px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-600 focus:border-slate-300 focus:bg-white sm:min-h-9"
+                />
+                {status === "saving" && (
+                  <span className="shrink-0 text-[11px] text-slate-500">
+                    Guardando...
                   </span>
                 )}
-              </span>
-            </span>
-          </label>
+                {status === "saved" && (
+                  <span className="shrink-0 text-[11px] font-medium text-accent-deep">
+                    Guardado
+                  </span>
+                )}
+                {status === "error" && (
+                  <button
+                    type="button"
+                    onClick={() => void saveNote(item)}
+                    className="shrink-0 cursor-pointer text-[11px] font-semibold text-red-700 underline underline-offset-2"
+                  >
+                    Error · Reintentar
+                  </button>
+                )}
+              </div>
+            )}
+
+            {menuOpen && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {!item.checked && !showNoteInput && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      setAutoFocusNoteId(item.id);
+                      setOpenNotes((prev) => ({
+                        ...prev,
+                        [item.id]: true,
+                      }));
+                    }}
+                    className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 sm:min-h-8"
+                  >
+                    + Nota / cant.
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label={`Quitar ${item.name} de la lista`}
+                  onClick={() => removeItem(item)}
+                  className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-100 sm:min-h-8"
+                >
+                  Quitar de la lista
+                </button>
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
-            aria-label={`Quitar ${item.name} de la lista`}
-            onClick={() => removeItem(item)}
-            className="min-h-11 shrink-0 cursor-pointer rounded-lg px-2.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-700 sm:min-h-8 sm:py-1"
-            title="Quitar de la lista"
+            aria-expanded={menuOpen}
+            aria-label={`Opciones para ${item.name}`}
+            onClick={() =>
+              setOpenMenuId((prev) => (prev === item.id ? null : item.id))
+            }
+            className={`flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-sm font-bold transition sm:min-h-8 sm:min-w-8 ${
+              menuOpen
+                ? "bg-slate-900 text-white"
+                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            }`}
           >
-            Quitar
+            ⋯
           </button>
         </div>
-
-        {showNoteInput ? (
-          <div className="mt-2 flex items-center gap-2 pl-9">
-            <input
-              type="text"
-              aria-label={`Nota para ${item.name}`}
-              value={noteValue}
-              onChange={(e) => handleNoteChange(item, e.target.value)}
-              onBlur={() => void saveNote(item)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.currentTarget.blur();
-                }
-              }}
-              placeholder="Ej. 2 briks, maduros..."
-              className="min-h-10 w-full max-w-sm rounded-lg border border-transparent bg-slate-100/80 px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-500 focus:border-slate-300 focus:bg-white sm:min-h-9"
-            />
-            {status === "saving" && (
-              <span className="shrink-0 text-[11px] text-slate-500">
-                Guardando...
-              </span>
-            )}
-            {status === "saved" && (
-              <span className="shrink-0 text-[11px] font-medium text-accent-deep">
-                Guardado
-              </span>
-            )}
-            {status === "error" && (
-              <span className="shrink-0 text-[11px] font-medium text-red-700">
-                Error
-              </span>
-            )}
-          </div>
-        ) : (
-          !item.checked && (
-            <div className="mt-0.5 pl-9">
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenNotes((prev) => ({
-                    ...prev,
-                    [item.id]: true,
-                  }))
-                }
-                className="inline-flex min-h-11 cursor-pointer items-center py-1 text-xs font-medium text-slate-600 transition hover:text-slate-900 sm:min-h-8"
-              >
-                + Nota
-              </button>
-            </div>
-          )
-        )}
       </li>
     );
   }
 
   const checkedCount = items.filter((i) => i.checked).length;
-  const subtotals = computeSubtotals(items);
-  const grandTotal = Object.values(subtotals).reduce((sum, v) => sum + v, 0);
+  const allChecked = items.length > 0 && checkedCount === items.length;
+  const hasAnyNotes = items.some((i) => Boolean(i.notes?.trim()));
+  const {
+    totalByStore,
+    pendingByStore,
+    grandTotal,
+    pendingTotal,
+    unpricedCount,
+  } = computeTotals(items);
 
   const grouped = items.reduce<Record<string, ShoppingItem[]>>((acc, item) => {
     (acc[item.supermarket] ??= []).push(item);
@@ -503,19 +734,41 @@ export function ShoppingListView() {
           <h1 className="text-lg font-bold text-slate-900">
             Lista de la compra
           </h1>
-          <p className="mt-0.5 text-xs tabular-nums text-slate-500">
+          <p className="mt-0.5 text-xs tabular-nums text-slate-600">
             {loading ? (
               "Cargando lista..."
+            ) : checkedCount > 0 ? (
+              <>
+                Pendiente:{" "}
+                <span className="font-semibold text-slate-900">
+                  {formatEuro(pendingTotal)}
+                </span>{" "}
+                · Total: {formatEuro(grandTotal)} · {checkedCount} de{" "}
+                {items.length} en el carro
+              </>
             ) : (
               <>
                 Total estimado:{" "}
                 <span className="font-semibold text-slate-900">
                   {formatEuro(grandTotal)}
                 </span>{" "}
-                · {checkedCount} de {items.length} en el carro
+                · {items.length} producto{items.length === 1 ? "" : "s"}
               </>
             )}
           </p>
+          {!loading && (hasAnyNotes || unpricedCount > 0 || lastSyncedAt) && (
+            <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">
+              {[
+                hasAnyNotes ? "Estimado a 1 ud./producto" : null,
+                unpricedCount > 0
+                  ? `Sin precio en ${unpricedCount} prod.`
+                  : null,
+                lastSyncedAt ? `Actualizado ${lastSyncedAt}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -528,47 +781,24 @@ export function ShoppingListView() {
             {refreshing ? "Actualizando..." : "Actualizar"}
           </button>
 
-          {checkedCount > 0 && !confirmClear && (
-            <button
-              type="button"
-              onClick={() => setConfirmClear(true)}
-              className="min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:translate-y-px sm:min-h-9"
-            >
-              Limpiar tachados ({checkedCount})
-            </button>
-          )}
-
-          {checkedCount > 0 && confirmClear && (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={clearing}
-                onClick={() => void clearChecked()}
-                className="min-h-11 cursor-pointer rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-50 sm:min-h-9"
-              >
-                {clearing ? "Limpiando..." : `Borrar ${checkedCount}`}
-              </button>
-              <button
-                type="button"
-                disabled={clearing}
-                onClick={() => setConfirmClear(false)}
-                className="min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 sm:min-h-9"
-              >
-                Cancelar
-              </button>
-            </div>
-          )}
-
-          {items.length > 0 && !confirmClear && (
-            <Link
-              href="/comparador"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:translate-y-px sm:min-h-9"
-            >
-              + Añadir
-            </Link>
-          )}
+          {renderClearControls("all", checkedCount, false)}
         </div>
       </div>
+
+      {!loading && allChecked && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-border bg-accent-soft px-4 py-3 text-xs text-accent-deep"
+        >
+          <div>
+            <p className="font-semibold">¡Todo en el carro!</p>
+            <p className="mt-0.5 tabular-nums">
+              Compra completada · Total estimado: {formatEuro(grandTotal)}
+            </p>
+          </div>
+          {renderClearControls("all", checkedCount, true)}
+        </div>
+      )}
 
       {error && (
         <div
@@ -579,7 +809,7 @@ export function ShoppingListView() {
           <button
             type="button"
             onClick={() => void refreshList(false)}
-            className="min-h-10 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
+            className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
           >
             Reintentar
           </button>
@@ -613,7 +843,7 @@ export function ShoppingListView() {
           </p>
           <Link
             href="/comparador"
-            className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:translate-y-px sm:min-h-9"
+            className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 sm:min-h-9"
           >
             Ir al Comparador
           </Link>
@@ -622,23 +852,28 @@ export function ShoppingListView() {
 
       {Object.entries(grouped).map(([marketKey, groupItems]) => {
         const market = marketKey as Supermarket;
-        const meta = SUPERMARKET_META[market];
-        const pendingItems = groupItems.filter((item) => !item.checked);
-        const checkedItems = groupItems.filter((item) => item.checked);
+        // Newly checked items stay in pendingItems until 2.5s of inactivity passes
+        const pendingItems = groupItems.filter(
+          (item) => !item.checked || Boolean(settlingIds[item.id]),
+        );
+        const checkedItems = groupItems.filter(
+          (item) => item.checked && !settlingIds[item.id],
+        );
+        const storeCheckedTotal = groupItems.filter((item) => item.checked).length;
+        const storeTotal = totalByStore[market] ?? 0;
+        const storePending = pendingByStore[market] ?? 0;
 
         return (
           <section
             key={market}
             className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-2.5">
-              <span
-                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
-              >
-                {meta.label}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-2.5">
+              <SupermarketMark supermarket={market} variant="heading" as="h2" />
               <span className="text-xs font-semibold tabular-nums text-slate-700">
-                Subtotal: {formatEuro(subtotals[market] ?? 0)}
+                {storeCheckedTotal > 0
+                  ? `Pendiente: ${formatEuro(storePending)} · Total: ${formatEuro(storeTotal)}`
+                  : `Subtotal: ${formatEuro(storeTotal)}`}
               </span>
             </div>
 
@@ -650,8 +885,13 @@ export function ShoppingListView() {
 
             {checkedItems.length > 0 && (
               <div>
-                <div className="border-y border-slate-100 bg-slate-50/90 px-4 py-2 text-xs font-semibold text-slate-600">
-                  En el carro ({checkedItems.length})
+                <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 bg-slate-50/90 px-4 py-2 text-xs font-semibold text-slate-600">
+                  <span>
+                    {pendingItems.length === 0
+                      ? `Todo en el carro (${checkedItems.length})`
+                      : `En el carro (${checkedItems.length})`}
+                  </span>
+                  {renderClearControls(market, storeCheckedTotal, true)}
                 </div>
                 <ul className="divide-y divide-slate-100">
                   {checkedItems.map(renderItemRow)}
@@ -668,7 +908,7 @@ export function ShoppingListView() {
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-white shadow-md"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-white shadow-xs"
             >
               <span className="truncate">
                 Quitado{" "}
@@ -689,7 +929,7 @@ export function ShoppingListView() {
           {actionError && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 shadow-md"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 shadow-xs"
             >
               <span>{actionError}</span>
               <button

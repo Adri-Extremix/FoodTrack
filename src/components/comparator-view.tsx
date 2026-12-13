@@ -1,24 +1,32 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { CategoryOptions } from "./category-options";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CategoryCombobox } from "./category-combobox";
 import type { CategoryOption, ProductListItem } from "./formatters";
-import { notifyShoppingListChanged } from "./list-sync";
+import {
+  clearPendingListDelete,
+  isListItemPendingDelete,
+  isProductPendingDelete,
+  markPendingListDelete,
+  notifyShoppingListChanged,
+} from "./list-sync";
 import { ProductCard } from "./product-card";
 
 type SortMode = "unit_price" | "price" | "frequent" | "recent" | "name";
 type SupermarketFilter = "" | "mercadona" | "lidl";
 
-const VALID_SORTS = new Set<SortMode>([
-  "unit_price",
-  "price",
-  "frequent",
-  "recent",
-  "name",
-]);
+const SORT_LABELS: Record<SortMode, string> = {
+  unit_price: "€/kg o €/L (más barato)",
+  price: "Precio total",
+  frequent: "Más frecuentes",
+  recent: "Últimos comprados",
+  name: "Nombre (A-Z)",
+};
+
+const VALID_SORTS = new Set<SortMode>(Object.keys(SORT_LABELS) as SortMode[]);
 const PAGE_STEP = 60;
-const MAX_LIMIT = 150;
 
 function parseSort(value: string | null): SortMode {
   return value && VALID_SORTS.has(value as SortMode)
@@ -30,8 +38,23 @@ function parseSupermarket(value: string | null): SupermarketFilter {
   return value === "mercadona" || value === "lidl" ? value : "";
 }
 
+interface PendingListRemoval {
+  productId: string;
+  productName: string;
+  shoppingListItemId: string;
+  timerId: ReturnType<typeof setTimeout>;
+}
+
+interface RecentCategoryMove {
+  product: ProductListItem;
+  categoryName: string;
+  previousCategoryId: number;
+  timerId: ReturnType<typeof setTimeout>;
+}
+
 export function ComparatorView() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
 
   // Single source of truth: URL searchParams drive filters so logo/tab/Back resets cleanly
@@ -43,21 +66,31 @@ export function ComparatorView() {
 
   const [queryInput, setQueryInput] = useState(urlQuery);
   const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
-  const [limit, setLimit] = useState(PAGE_STEP);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  const [catReloadTick, setCatReloadTick] = useState(0);
 
   const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [initialLoading, setInitialLoading] = useState(true);
   const [isFetching, setIsFetching] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingRemoval, setPendingRemoval] =
+    useState<PendingListRemoval | null>(null);
+  const [recentMove, setRecentMove] = useState<RecentCategoryMove | null>(null);
 
-  // Sync controlled input when URL changes externally (e.g., logo click or browser Back)
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const loadMoreControllerRef = useRef<AbortController | null>(null);
+  const pendingRemovalRef = useRef<PendingListRemoval | null>(null);
+  const recentMoveRef = useRef<RecentCategoryMove | null>(null);
+
   if (urlQuery !== prevUrlQuery) {
     setPrevUrlQuery(urlQuery);
     setQueryInput(urlQuery);
-    setLimit(PAGE_STEP);
   }
 
   const updateUrl = useCallback(
@@ -93,13 +126,36 @@ export function ComparatorView() {
 
       const nextStr = next.toString();
       if (nextStr !== searchParams.toString()) {
-        router.replace(nextStr ? `/comparador?${nextStr}` : "/comparador", {
+        router.replace(nextStr ? `${pathname}?${nextStr}` : pathname, {
           scroll: false,
         });
       }
     },
-    [router, searchParams],
+    [pathname, router, searchParams],
   );
+
+  // Desktop keyboard shortcut: "/" focuses search input
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      searchInputRef.current?.focus();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Debounce user typing into URL query param without fighting external URL resets
   useEffect(() => {
@@ -107,34 +163,48 @@ export function ComparatorView() {
     if (trimmed === urlQuery) return;
 
     const timer = setTimeout(() => {
-      setLimit(PAGE_STEP);
       updateUrl({ q: trimmed });
     }, 250);
     return () => clearTimeout(timer);
   }, [queryInput, urlQuery, updateUrl]);
 
+  // Load categories with explicit error/retry handling
   useEffect(() => {
     let cancelled = false;
     fetch("/api/categories")
       .then((res) =>
         res.ok
           ? res.json()
-          : Promise.reject(new Error("Error cargando categorías")),
+          : Promise.reject(new Error("No se cargaron las categorías")),
       )
       .then((data: { items?: CategoryOption[] }) => {
         if (!cancelled) {
           setCategories(data.items ?? []);
+          setCategoriesError(null);
         }
       })
-      .catch(() => {
-        // Categories load error surfaces via the products request if DB is unreachable
+      .catch((err) => {
+        if (!cancelled) {
+          setCategoriesError(
+            err instanceof Error
+              ? err.message
+              : "No se cargaron las categorías",
+          );
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [reloadTick]);
+  }, [reloadTick, catReloadTick]);
 
+  // Fetch initial page whenever filters change; abort any stale load-more request
   useEffect(() => {
+    if (loadMoreControllerRef.current) {
+      loadMoreControllerRef.current.abort();
+      loadMoreControllerRef.current = null;
+      setLoadingMore(false);
+    }
+
     const controller = new AbortController();
     const params = new URLSearchParams();
     if (urlQuery) params.set("q", urlQuery);
@@ -142,7 +212,8 @@ export function ComparatorView() {
     if (categoryId) params.set("categoryId", categoryId);
     if (onlyPromos) params.set("onlyPromos", "true");
     params.set("sort", sort);
-    params.set("limit", String(limit));
+    params.set("limit", String(PAGE_STEP));
+    params.set("offset", "0");
 
     setIsFetching(true);
 
@@ -164,7 +235,12 @@ export function ComparatorView() {
         return data;
       })
       .then((data) => {
-        setProducts(data.items ?? []);
+        const reconciled = (data.items ?? []).map((item) =>
+          isProductPendingDelete(item.id)
+            ? { ...item, inShoppingList: false, shoppingListItemId: null }
+            : item,
+        );
+        setProducts(reconciled);
         setTotal(data.total ?? 0);
         setError(null);
       })
@@ -182,19 +258,171 @@ export function ComparatorView() {
     return () => {
       controller.abort();
     };
-  }, [urlQuery, supermarket, categoryId, onlyPromos, sort, limit, reloadTick]);
+  }, [urlQuery, supermarket, categoryId, onlyPromos, sort, reloadTick]);
 
-  async function handleToggleList(product: ProductListItem) {
-    if (product.inShoppingList && product.shoppingListItemId) {
-      const res = await fetch(
-        `/api/shopping-list/${product.shoppingListItemId}`,
-        {
+  // Re-sync inShoppingList flags when returning to the tab + flush pending removal on unload
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetch("/api/shopping-list")
+          .then((res) => (res.ok ? res.json() : null))
+          .then(
+            (
+              data: {
+                items?: Array<{ id: string; productId: string }>;
+              } | null,
+            ) => {
+              if (!data?.items) return;
+              const byProduct = new Map(
+                data.items
+                  .filter((item) => !isListItemPendingDelete(item.id))
+                  .map((item) => [item.productId, item.id]),
+              );
+              setProducts((prev) =>
+                prev.map((prod) => {
+                  const listId = byProduct.get(prod.id) ?? null;
+                  return {
+                    ...prod,
+                    inShoppingList: listId !== null,
+                    shoppingListItemId: listId,
+                  };
+                }),
+              );
+            },
+          )
+          .catch(() => {});
+      }
+    };
+
+    const flushPending = () => {
+      if (pendingRemovalRef.current) {
+        clearTimeout(pendingRemovalRef.current.timerId);
+        const target = pendingRemovalRef.current;
+        pendingRemovalRef.current = null;
+        void fetch(`/api/shopping-list/${target.shoppingListItemId}`, {
           method: "DELETE",
-        },
+          keepalive: true,
+        }).finally(() => {
+          clearPendingListDelete(target.shoppingListItemId, target.productId);
+        });
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", flushPending);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", flushPending);
+      loadMoreControllerRef.current?.abort();
+      flushPending();
+      if (recentMoveRef.current) {
+        clearTimeout(recentMoveRef.current.timerId);
+      }
+    };
+  }, []);
+
+  async function handleLoadMore() {
+    if (loadingMore || isFetching || products.length >= total) return;
+    loadMoreControllerRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreControllerRef.current = controller;
+    setLoadingMore(true);
+    setActionError(null);
+
+    try {
+      const params = new URLSearchParams();
+      if (urlQuery) params.set("q", urlQuery);
+      if (supermarket) params.set("supermarket", supermarket);
+      if (categoryId) params.set("categoryId", categoryId);
+      if (onlyPromos) params.set("onlyPromos", "true");
+      params.set("sort", sort);
+      params.set("limit", String(PAGE_STEP));
+      params.set("offset", String(products.length));
+
+      const res = await fetch(`/api/products?${params.toString()}`, {
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        throw new Error("No se pudieron cargar más productos.");
+      }
+      const data = (await res.json()) as {
+        items?: ProductListItem[];
+        total?: number;
+      };
+      if (controller.signal.aborted) return;
+
+      const nextBatch = (data.items ?? []).map((item) =>
+        isProductPendingDelete(item.id)
+          ? { ...item, inShoppingList: false, shoppingListItemId: null }
+          : item,
+      );
+      setProducts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...nextBatch.filter((p) => !seen.has(p.id))];
+      });
+      if (typeof data.total === "number") {
+        setTotal(data.total);
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "No se pudieron cargar más productos.",
+      );
+    } finally {
+      if (!controller.signal.aborted) {
+        loadMoreControllerRef.current = null;
+        setLoadingMore(false);
+      }
+    }
+  }
+
+  async function commitListRemoval(target: PendingListRemoval) {
+    try {
+      const res = await fetch(
+        `/api/shopping-list/${target.shoppingListItemId}`,
+        { method: "DELETE" },
       );
       if (!res.ok) {
-        throw new Error("No se pudo quitar de la lista. Inténtalo de nuevo.");
+        throw new Error("No se pudo quitar de la lista.");
       }
+      clearPendingListDelete(target.shoppingListItemId, target.productId);
+      notifyShoppingListChanged();
+    } catch (err) {
+      clearPendingListDelete(target.shoppingListItemId, target.productId);
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === target.productId
+            ? {
+                ...item,
+                inShoppingList: true,
+                shoppingListItemId: target.shoppingListItemId,
+              }
+            : item,
+        ),
+      );
+      notifyShoppingListChanged({ delta: 1 });
+      setActionError(
+        err instanceof Error ? err.message : "No se pudo quitar de la lista.",
+      );
+    }
+  }
+
+  async function handleToggleList(product: ProductListItem) {
+    setActionError(null);
+
+    if (product.inShoppingList && product.shoppingListItemId) {
+      if (pendingRemovalRef.current) {
+        clearTimeout(pendingRemovalRef.current.timerId);
+        const prevTarget = pendingRemovalRef.current;
+        pendingRemovalRef.current = null;
+        setPendingRemoval(null);
+        void commitListRemoval(prevTarget);
+      }
+
+      const itemId = product.shoppingListItemId;
+      markPendingListDelete(itemId, product.id);
       setProducts((prev) =>
         prev.map((item) =>
           item.id === product.id
@@ -202,7 +430,26 @@ export function ComparatorView() {
             : item,
         ),
       );
-      notifyShoppingListChanged();
+      notifyShoppingListChanged({ delta: -1 });
+
+      const removal: PendingListRemoval = {
+        productId: product.id,
+        productName: product.name,
+        shoppingListItemId: itemId,
+        timerId: setTimeout(() => {
+          pendingRemovalRef.current = null;
+          setPendingRemoval(null);
+          void commitListRemoval(removal);
+        }, 5000),
+      };
+      pendingRemovalRef.current = removal;
+      setPendingRemoval(removal);
+      return;
+    }
+
+    // Re-adding an item currently in its 5s undo window simply cancels removal
+    if (pendingRemovalRef.current?.productId === product.id) {
+      undoListRemoval();
       return;
     }
 
@@ -226,14 +473,35 @@ export function ComparatorView() {
           : item,
       ),
     );
-    notifyShoppingListChanged();
+    notifyShoppingListChanged({ delta: 1 });
+  }
+
+  function undoListRemoval() {
+    const active = pendingRemovalRef.current;
+    if (!active) return;
+    clearTimeout(active.timerId);
+    clearPendingListDelete(active.shoppingListItemId, active.productId);
+    pendingRemovalRef.current = null;
+    setPendingRemoval(null);
+    setProducts((prev) =>
+      prev.map((item) =>
+        item.id === active.productId
+          ? {
+              ...item,
+              inShoppingList: true,
+              shoppingListItemId: active.shoppingListItemId,
+            }
+          : item,
+      ),
+    );
+    notifyShoppingListChanged({ delta: 1 });
   }
 
   async function handleChangeCategory(
-    productId: string,
+    product: ProductListItem,
     nextCategoryId: number,
   ) {
-    const res = await fetch(`/api/products/${productId}/category`, {
+    const res = await fetch(`/api/products/${product.id}/category`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ categoryId: nextCategoryId }),
@@ -246,9 +514,21 @@ export function ComparatorView() {
       categoryName: string;
       categorySlug: string;
     };
-    setProducts((prev) =>
-      prev.map((item) =>
-        item.id === productId
+
+    const selectedCatNum = categoryId ? Number.parseInt(categoryId, 10) : null;
+    const targetCatMeta = categories.find((c) => c.id === updated.categoryId);
+    const matchesActiveFilter =
+      selectedCatNum === null ||
+      !Number.isFinite(selectedCatNum) ||
+      updated.categoryId === selectedCatNum ||
+      targetCatMeta?.parentId === selectedCatNum;
+
+    setProducts((prev) => {
+      if (!matchesActiveFilter) {
+        return prev.filter((item) => item.id !== product.id);
+      }
+      return prev.map((item) =>
+        item.id === product.id
           ? {
               ...item,
               categoryId: updated.categoryId,
@@ -257,19 +537,78 @@ export function ComparatorView() {
               categorySource: "manual",
             }
           : item,
-      ),
-    );
+      );
+    });
+    if (!matchesActiveFilter) {
+      setTotal((prev) => Math.max(0, prev - 1));
+    }
+
+    if (recentMoveRef.current) {
+      clearTimeout(recentMoveRef.current.timerId);
+    }
+    const move: RecentCategoryMove = {
+      product,
+      categoryName: updated.categoryName,
+      previousCategoryId: product.categoryId,
+      timerId: setTimeout(() => {
+        recentMoveRef.current = null;
+        setRecentMove(null);
+      }, 6000),
+    };
+    recentMoveRef.current = move;
+    setRecentMove(move);
+  }
+
+  async function undoCategoryMove() {
+    const active = recentMoveRef.current;
+    if (!active) return;
+    clearTimeout(active.timerId);
+    recentMoveRef.current = null;
+    setRecentMove(null);
+    setActionError(null);
+
+    try {
+      const res = await fetch(`/api/products/${active.product.id}/category`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categoryId: active.previousCategoryId }),
+      });
+      if (!res.ok) {
+        throw new Error("No se pudo deshacer el cambio de categoría.");
+      }
+      setReloadTick((v) => v + 1);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo deshacer el cambio de categoría.",
+      );
+    }
   }
 
   function clearFilters() {
     setQueryInput("");
-    setLimit(PAGE_STEP);
-    router.replace("/comparador", { scroll: false });
+    updateUrl({
+      q: "",
+      supermarket: "",
+      categoryId: "",
+      onlyPromos: false,
+    });
   }
 
+  const selectedCategoryNum = categoryId
+    ? Number.parseInt(categoryId, 10)
+    : null;
+  const activeCategoryName =
+    selectedCategoryNum !== null && Number.isFinite(selectedCategoryNum)
+      ? (categories.find((c) => c.id === selectedCategoryNum)?.name ?? null)
+      : null;
+  const activeSecondaryFiltersCount =
+    (categoryId ? 1 : 0) + (sort !== "unit_price" ? 1 : 0);
   const hasActiveFilters = Boolean(
     queryInput.trim() || supermarket || categoryId || onlyPromos,
   );
+  const remainingCount = Math.max(0, total - products.length);
   const isDev = process.env.NODE_ENV === "development";
 
   return (
@@ -280,15 +619,44 @@ export function ComparatorView() {
         aria-label="Buscar y filtrar productos"
         className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
       >
-        <div>
+        <div className="relative">
           <input
-            type="search"
+            ref={searchInputRef}
+            type="text"
+            inputMode="search"
             aria-label="Buscar producto, marca o categoría"
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && queryInput) {
+                setQueryInput("");
+                updateUrl({ q: "" });
+              }
+            }}
             placeholder="Buscar producto, marca o categoría..."
-            className="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 transition focus:border-slate-900 focus:bg-white"
+            className="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-11 pl-3.5 text-sm text-slate-900 placeholder:text-slate-500 transition focus:border-slate-900 focus:bg-white"
           />
+          {queryInput ? (
+            <button
+              type="button"
+              aria-label="Borrar búsqueda"
+              onClick={() => {
+                setQueryInput("");
+                updateUrl({ q: "" });
+                searchInputRef.current?.focus();
+              }}
+              className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-r-xl text-base font-medium text-slate-500 transition hover:text-slate-900"
+            >
+              ×
+            </button>
+          ) : (
+            <kbd
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 items-center rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-500 sm:inline-flex"
+            >
+              /
+            </kbd>
+          )}
         </div>
 
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -296,7 +664,7 @@ export function ComparatorView() {
             <div
               role="group"
               aria-label="Filtrar por supermercado"
-              className="inline-flex flex-wrap items-center gap-1 rounded-full bg-slate-100 p-1"
+              className="inline-flex flex-wrap items-center gap-1 rounded-full bg-slate-100 p-0.5"
             >
               {(
                 [
@@ -309,11 +677,8 @@ export function ComparatorView() {
                   key={option.label}
                   type="button"
                   aria-pressed={supermarket === option.value}
-                  onClick={() => {
-                    setLimit(PAGE_STEP);
-                    updateUrl({ supermarket: option.value });
-                  }}
-                  className={`min-h-9 cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold transition active:translate-y-px sm:min-h-7 sm:py-1 ${
+                  onClick={() => updateUrl({ supermarket: option.value })}
+                  className={`min-h-10 cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold transition active:translate-y-px sm:min-h-7 sm:py-1 ${
                     supermarket === option.value
                       ? "bg-slate-900 text-white shadow-xs"
                       : "text-slate-700 hover:text-slate-900"
@@ -327,10 +692,7 @@ export function ComparatorView() {
             <button
               type="button"
               aria-pressed={onlyPromos}
-              onClick={() => {
-                setLimit(PAGE_STEP);
-                updateUrl({ onlyPromos: !onlyPromos });
-              }}
+              onClick={() => updateUrl({ onlyPromos: !onlyPromos })}
               className={`min-h-11 cursor-pointer rounded-full px-3.5 py-2 text-xs font-semibold transition active:translate-y-px sm:min-h-8 sm:py-1 ${
                 onlyPromos
                   ? "bg-red-600 text-white"
@@ -339,40 +701,106 @@ export function ComparatorView() {
             >
               {onlyPromos ? "Solo ofertas ✓" : "Solo ofertas"}
             </button>
+
+            <button
+              type="button"
+              aria-expanded={mobileFiltersOpen}
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:hidden"
+            >
+              <span>Filtros y orden</span>
+              {activeSecondaryFiltersCount > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-soft px-1 text-[11px] font-semibold tabular-nums text-accent-deep">
+                  {activeSecondaryFiltersCount}
+                </span>
+              )}
+            </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:items-center">
-            <select
-              aria-label="Filtrar por categoría"
-              value={categoryId}
-              onChange={(e) => {
-                setLimit(PAGE_STEP);
-                updateUrl({ categoryId: e.target.value });
-              }}
-              className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 sm:min-h-9 lg:w-52"
-            >
-              <option value="">Todas las categorías</option>
-              <CategoryOptions
-                categories={categories}
-                showCounts
-                includeParentOption
-              />
-            </select>
+          {/* Mobile active-filter chips when secondary drawer is collapsed */}
+          {!mobileFiltersOpen && activeSecondaryFiltersCount > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 sm:hidden">
+              {activeCategoryName && (
+                <button
+                  type="button"
+                  onClick={() => updateUrl({ categoryId: "" })}
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-accent-border bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent-deep"
+                >
+                  <span>Categoría: {activeCategoryName}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {sort !== "unit_price" && (
+                <button
+                  type="button"
+                  onClick={() => updateUrl({ sort: "unit_price" })}
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                >
+                  <span>Orden: {SORT_LABELS[sort]}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+            </div>
+          )}
 
-            <select
-              aria-label="Ordenar productos"
-              value={sort}
-              onChange={(e) => updateUrl({ sort: e.target.value as SortMode })}
-              className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 sm:min-h-9 lg:w-64"
-            >
-              <option value="unit_price">
-                Ordenar por: €/kg o €/L (más barato)
-              </option>
-              <option value="price">Ordenar por: Precio total</option>
-              <option value="frequent">Ordenar por: Más frecuentes</option>
-              <option value="recent">Ordenar por: Últimos comprados</option>
-              <option value="name">Ordenar por: Nombre (A-Z)</option>
-            </select>
+          <div
+            className={`${
+              mobileFiltersOpen ? "grid" : "hidden"
+            } grid-cols-1 gap-2 sm:grid sm:grid-cols-2 lg:flex lg:items-center`}
+          >
+            <CategoryCombobox
+              categories={categories}
+              value={
+                selectedCategoryNum !== null &&
+                Number.isFinite(selectedCategoryNum)
+                  ? selectedCategoryNum
+                  : null
+              }
+              onChange={(nextId) =>
+                updateUrl({ categoryId: nextId !== null ? String(nextId) : "" })
+              }
+              placeholder="Todas las categorías"
+              ariaLabel="Filtrar por categoría"
+              allowAllOption
+              showCounts
+              includeParentOption
+              error={categoriesError}
+              onRetryLoad={() => setCatReloadTick((v) => v + 1)}
+              className="lg:w-56"
+            />
+
+            <div className="relative lg:w-64">
+              <select
+                aria-label="Ordenar productos"
+                value={sort}
+                onChange={(e) =>
+                  updateUrl({ sort: e.target.value as SortMode })
+                }
+                className="min-h-11 w-full appearance-none rounded-xl border border-slate-300 bg-white py-2 pr-8 pl-3 text-xs font-medium text-slate-700 sm:min-h-9"
+              >
+                {(Object.entries(SORT_LABELS) as Array<[SortMode, string]>).map(
+                  ([key, label]) => (
+                    <option key={key} value={key}>
+                      Ordenar por: {label}
+                    </option>
+                  ),
+                )}
+              </select>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+              >
+                <path
+                  d="M4 6l4 4 4-4"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
           </div>
         </div>
       </section>
@@ -421,7 +849,9 @@ export function ComparatorView() {
                   Entorno local: revisa{" "}
                   <code className="font-mono">DATABASE_URL</code> en{" "}
                   <code className="font-mono">.env.local</code> y ejecuta{" "}
-                  <code className="font-mono">pnpm db:push &amp;&amp; pnpm sync</code>{" "}
+                  <code className="font-mono">
+                    pnpm db:push &amp;&amp; pnpm sync
+                  </code>{" "}
                   ({error}).
                 </p>
               )}
@@ -429,7 +859,7 @@ export function ComparatorView() {
             <button
               type="button"
               onClick={() => setReloadTick((v) => v + 1)}
-              className="min-h-10 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
+              className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
             >
               Reintentar
             </button>
@@ -440,27 +870,28 @@ export function ComparatorView() {
       {initialLoading && products.length === 0 && (
         <section
           aria-hidden="true"
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4"
         >
-          {Array.from({ length: 6 }).map((_, index) => (
+          {Array.from({ length: 8 }).map((_, index) => (
             <div
               key={index}
-              className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:p-3.5"
             >
-              <div className="flex gap-3">
-                <div className="h-16 w-16 shrink-0 animate-pulse rounded-xl bg-slate-100" />
-                <div className="flex-1 space-y-2 py-0.5">
-                  <div className="h-4 w-20 animate-pulse rounded-full bg-slate-100" />
+              <div>
+                <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
+                <div className="mt-2 h-28 w-full animate-pulse rounded-xl bg-slate-100 sm:h-32" />
+                <div className="mt-2.5 space-y-1.5">
                   <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
-                  <div className="h-3 w-2/3 animate-pulse rounded bg-slate-100" />
+                  <div className="h-4 w-3/4 animate-pulse rounded bg-slate-100" />
+                  <div className="h-3 w-1/2 animate-pulse rounded bg-slate-100" />
                 </div>
               </div>
-              <div className="flex items-end justify-between border-t border-slate-100 pt-2.5">
+              <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-2.5">
                 <div className="space-y-1.5">
-                  <div className="h-5 w-16 animate-pulse rounded bg-slate-100" />
+                  <div className="h-5 w-14 animate-pulse rounded bg-slate-100" />
                   <div className="h-3 w-12 animate-pulse rounded bg-slate-100" />
                 </div>
-                <div className="h-9 w-20 animate-pulse rounded-xl bg-slate-100" />
+                <div className="h-9 w-16 animate-pulse rounded-xl bg-slate-100" />
               </div>
             </div>
           ))}
@@ -469,17 +900,31 @@ export function ComparatorView() {
 
       {!initialLoading && !error && products.length === 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-          <p className="text-sm text-slate-600">
-            No hay productos que coincidan con los filtros actuales.
-          </p>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="mt-3 min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 sm:min-h-9"
-            >
-              Limpiar filtros
-            </button>
+          {hasActiveFilters ? (
+            <>
+              <p className="text-sm text-slate-600">
+                No hay productos que coincidan con los filtros actuales.
+              </p>
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="mt-3 min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 sm:min-h-9"
+              >
+                Limpiar filtros
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-slate-600">
+                Aún no hay productos sincronizados en el catálogo.
+              </p>
+              <Link
+                href="/gestion"
+                className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 sm:min-h-9"
+              >
+                Ir a Gestión
+              </Link>
+            </>
           )}
         </div>
       )}
@@ -487,7 +932,7 @@ export function ComparatorView() {
       {products.length > 0 && (
         <>
           <section
-            className={`grid grid-cols-1 gap-3 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${
+            className={`grid grid-cols-2 gap-2.5 transition-opacity sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 ${
               isFetching ? "opacity-60" : "opacity-100"
             }`}
           >
@@ -496,34 +941,96 @@ export function ComparatorView() {
                 key={product.id}
                 product={product}
                 categories={categories}
+                categoriesError={categoriesError}
+                onRetryCategories={() => setCatReloadTick((v) => v + 1)}
+                onFilterCategory={(catId) =>
+                  updateUrl({ categoryId: String(catId) })
+                }
                 onToggleList={handleToggleList}
                 onChangeCategory={handleChangeCategory}
               />
             ))}
           </section>
 
-          {products.length < total && limit < MAX_LIMIT && (
+          {remainingCount > 0 && (
             <div className="flex justify-center pt-1">
               <button
                 type="button"
-                disabled={isFetching}
-                onClick={() =>
-                  setLimit((prev) => Math.min(prev + PAGE_STEP, MAX_LIMIT))
-                }
-                className="min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-50"
+                disabled={loadingMore || isFetching}
+                onClick={() => void handleLoadMore()}
+                className="min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold tabular-nums text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-50"
               >
-                {isFetching ? "Cargando..." : "Cargar más productos"}
+                {loadingMore
+                  ? "Cargando..."
+                  : `Cargar ${Math.min(PAGE_STEP, remainingCount)} más (${remainingCount} restantes)`}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {(pendingRemoval || recentMove || actionError) && (
+        <div className="fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 space-y-2 sm:right-6 sm:bottom-6 sm:left-auto sm:w-full sm:max-w-md">
+          {pendingRemoval && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-white shadow-xs"
+            >
+              <span className="truncate">
+                Quitado de la lista:{" "}
+                <strong className="font-semibold">
+                  {pendingRemoval.productName}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={undoListRemoval}
+                className="min-h-9 shrink-0 cursor-pointer rounded-lg bg-white/15 px-3 py-1.5 font-semibold text-white transition hover:bg-white/25"
+              >
+                Deshacer
               </button>
             </div>
           )}
 
-          {products.length < total && limit >= MAX_LIMIT && (
-            <p className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-center text-xs text-slate-600">
-              Mostrando los primeros {MAX_LIMIT} de {total} resultados. Afina tu
-              búsqueda o elige una categoría para ver más.
-            </p>
+          {recentMove && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-white shadow-xs"
+            >
+              <span className="truncate">
+                Movido a{" "}
+                <strong className="font-semibold">
+                  {recentMove.categoryName}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => void undoCategoryMove()}
+                className="min-h-9 shrink-0 cursor-pointer rounded-lg bg-white/15 px-3 py-1.5 font-semibold text-white transition hover:bg-white/25"
+              >
+                Deshacer
+              </button>
+            </div>
           )}
-        </>
+
+          {actionError && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 shadow-xs"
+            >
+              <span>{actionError}</span>
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                className="min-h-9 shrink-0 cursor-pointer rounded-lg px-2 py-1 font-semibold underline underline-offset-2"
+              >
+                Cerrar
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
