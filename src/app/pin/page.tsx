@@ -67,6 +67,8 @@ function PinForm() {
             inputMode="numeric"
             autoComplete="current-password"
             aria-label="PIN de acceso"
+            aria-describedby={error ? "pin-error pin-help" : "pin-help"}
+            aria-invalid={Boolean(error)}
             autoFocus
             value={pin}
             onChange={(e) => {
@@ -74,21 +76,30 @@ function PinForm() {
               if (error) setError(null);
             }}
             placeholder="PIN de acceso"
-            className="min-h-11 w-full rounded-xl border border-slate-300 py-2.5 pr-16 pl-3.5 text-center text-base tracking-widest transition focus:border-slate-900"
+            className="min-h-11 w-full rounded-xl border border-slate-300 px-16 py-2.5 text-center text-base tracking-widest transition focus:border-slate-900"
           />
           <button
             type="button"
             aria-pressed={showPin}
             aria-label={showPin ? "Ocultar PIN" : "Mostrar PIN"}
             onClick={() => setShowPin((v) => !v)}
-            className="absolute inset-y-1 right-1.5 cursor-pointer rounded-lg px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            className="absolute inset-y-0 right-1 flex min-h-11 cursor-pointer items-center rounded-lg px-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
           >
             {showPin ? "Ocultar" : "Mostrar"}
           </button>
         </div>
 
+        <p id="pin-help" className="text-center text-[11px] text-slate-500">
+          PIN compartido de casa. Si no lo recuerdas, pídeselo a quien configuró
+          FoodTrack.
+        </p>
+
         {error && (
-          <p role="alert" className="text-center text-xs font-medium text-red-600">
+          <p
+            id="pin-error"
+            role="alert"
+            className="text-center text-xs font-medium text-red-600"
+          >
             {error}
           </p>
         )}

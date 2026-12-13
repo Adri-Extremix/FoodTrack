@@ -4,7 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FoodTrackLogo } from "./foodtrack-logo";
-import { SHOPPING_LIST_EVENT } from "./list-sync";
+import {
+  isListItemPendingDelete,
+  SHOPPING_LIST_EVENT,
+  type ShoppingListEventDetail,
+} from "./list-sync";
 
 const NAV_ITEMS = [
   { href: "/", label: "Lista" },
@@ -22,9 +26,11 @@ export function NavBar() {
       const res = await fetch("/api/shopping-list");
       if (!res.ok) return;
       const data = (await res.json()) as {
-        items?: Array<{ checked: boolean }>;
+        items?: Array<{ id: string; checked: boolean }>;
       };
-      const pending = (data.items ?? []).filter((item) => !item.checked).length;
+      const pending = (data.items ?? []).filter(
+        (item) => !item.checked && !isListItemPendingDelete(item.id),
+      ).length;
       setListCount(pending);
     } catch {
       // Non-blocking ambient count; ignore offline/unauthenticated errors
@@ -43,9 +49,11 @@ export function NavBar() {
     }
 
     const onListChanged = (event: Event) => {
-      const custom = event as CustomEvent<{ uncheckedCount?: number }>;
+      const custom = event as CustomEvent<ShoppingListEventDetail>;
       if (typeof custom.detail?.uncheckedCount === "number") {
         setListCount(custom.detail.uncheckedCount);
+      } else if (typeof custom.detail?.delta === "number") {
+        setListCount((prev) => Math.max(0, prev + (custom.detail?.delta ?? 0)));
       } else {
         void fetchListCount();
       }

@@ -26,8 +26,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-slate-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+        >
+          Saltar al contenido
+        </a>
         <NavBar />
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 pb-20 sm:pb-8">
+        <main
+          id="main-content"
+          className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pb-8"
+        >
           {children}
         </main>
       </body>
