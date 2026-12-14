@@ -60,6 +60,7 @@ interface CategoryComboboxProps {
   allOptionLabel?: string;
   showCounts?: boolean;
   includeParentOption?: boolean;
+  hideEmpty?: boolean;
   disabled?: boolean;
   error?: string | null;
   onRetryLoad?: () => void;
@@ -77,6 +78,7 @@ export function CategoryCombobox({
   allOptionLabel = "Todas las categorías",
   showCounts = false,
   includeParentOption = false,
+  hideEmpty = false,
   disabled = false,
   error = null,
   onRetryLoad,
@@ -184,9 +186,18 @@ export function CategoryCombobox({
     for (const cat of topLevel) {
       const children = childrenByParent.get(cat.id);
       if (children && children.length > 0) {
+        const visibleChildren = hideEmpty
+          ? children.filter(
+              (child) => child.productCount > 0 || child.id === value,
+            )
+          : children;
         const subtreeCount =
           cat.productCount +
           children.reduce((sum, child) => sum + child.productCount, 0);
+
+        if (hideEmpty && subtreeCount === 0 && cat.id !== value && visibleChildren.length === 0) {
+          continue;
+        }
 
         if (includeParentOption) {
           result.push({
@@ -197,7 +208,7 @@ export function CategoryCombobox({
             searchKey: normalizeSearch(`${cat.name} todo`),
           });
         }
-        for (const child of children) {
+        for (const child of visibleChildren) {
           result.push({
             id: child.id,
             label: child.name,
@@ -207,6 +218,9 @@ export function CategoryCombobox({
           });
         }
       } else {
+        if (hideEmpty && cat.productCount === 0 && cat.id !== value) {
+          continue;
+        }
         result.push({
           id: cat.id,
           label: cat.name,
@@ -224,6 +238,8 @@ export function CategoryCombobox({
     allOptionLabel,
     includeParentOption,
     showCounts,
+    hideEmpty,
+    value,
   ]);
 
   const filteredOptions = useMemo<FlatOption[]>(() => {

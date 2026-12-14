@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CategoryCombobox } from "./category-combobox";
 import type { CategoryOption, ProductListItem } from "./formatters";
 import {
@@ -36,6 +36,15 @@ const SORT_SHORT_LABELS: Record<SortMode, string> = {
 
 const VALID_SORTS = new Set<SortMode>(Object.keys(SORT_LABELS) as SortMode[]);
 const PAGE_STEP = 60;
+const DISCOVERY_LIMIT = 8;
+
+function normalizeForMatch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
 
 function parseSort(value: string | null): SortMode {
   return value && VALID_SORTS.has(value as SortMode)
@@ -72,6 +81,7 @@ export function ComparatorView() {
   const supermarket = parseSupermarket(searchParams.get("supermarket"));
   const rawCategoryId = searchParams.get("categoryId") ?? "";
   const onlyPromos = searchParams.get("onlyPromos") === "true";
+  const browseAll = searchParams.get("all") === "true";
   const sort = parseSort(searchParams.get("sort"));
 
   const [queryInput, setQueryInput] = useState(urlQuery);
@@ -81,11 +91,21 @@ export function ComparatorView() {
   const [reloadTick, setReloadTick] = useState(0);
   const [catReloadTick, setCatReloadTick] = useState(0);
 
-  const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [allCategories, setAllCategories] = useState<CategoryOption[]>([]);
+  const [filterCategories, setFilterCategories] = useState<CategoryOption[]>(
+    [],
+  );
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductListItem[]>([]);
   const [total, setTotal] = useState(0);
+  const [frequentProducts, setFrequentProducts] = useState<ProductListItem[]>(
+    [],
+  );
+  const [frequentTotal, setFrequentTotal] = useState(0);
+  const [promoProducts, setPromoProducts] = useState<ProductListItem[]>([]);
+  const [promoTotal, setPromoTotal] = useState(0);
+  const [discoveryLoading, setDiscoveryLoading] = useState(true);
   const [initialLoading, setInitialLoading] = useState(true);
   const [isFetching, setIsFetching] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -134,28 +154,49 @@ export function ComparatorView() {
       categoryId?: string;
       onlyPromos?: boolean;
       sort?: SortMode;
+      all?: boolean;
     }) => {
       const next = new URLSearchParams(searchParams.toString());
 
       if (patch.q !== undefined) {
-        if (patch.q.trim()) next.set("q", patch.q.trim());
-        else next.delete("q");
+        if (patch.q.trim()) {
+          next.set("q", patch.q.trim());
+          next.delete("all");
+        } else {
+          next.delete("q");
+        }
       }
       if (patch.supermarket !== undefined) {
         if (patch.supermarket) next.set("supermarket", patch.supermarket);
         else next.delete("supermarket");
       }
       if (patch.categoryId !== undefined) {
-        if (patch.categoryId) next.set("categoryId", patch.categoryId);
-        else next.delete("categoryId");
+        if (patch.categoryId) {
+          next.set("categoryId", patch.categoryId);
+          next.delete("all");
+        } else {
+          next.delete("categoryId");
+        }
       }
       if (patch.onlyPromos !== undefined) {
-        if (patch.onlyPromos) next.set("onlyPromos", "true");
-        else next.delete("onlyPromos");
+        if (patch.onlyPromos) {
+          next.set("onlyPromos", "true");
+          next.delete("all");
+        } else {
+          next.delete("onlyPromos");
+        }
       }
       if (patch.sort !== undefined) {
-        if (patch.sort !== "unit_price") next.set("sort", patch.sort);
-        else next.delete("sort");
+        if (patch.sort !== "unit_price") {
+          next.set("sort", patch.sort);
+          next.delete("all");
+        } else {
+          next.delete("sort");
+        }
+      }
+      if (patch.all !== undefined) {
+        if (patch.all) next.set("all", "true");
+        else next.delete("all");
       }
 
       const nextStr = next.toString();
@@ -201,6 +242,7 @@ export function ComparatorView() {
     return () => clearTimeout(timer);
   }, [queryInput, urlQuery, updateUrl]);
 
+  // Load full category tree once for manual category reassignment in ProductCard
   useEffect(() => {
     let cancelled = false;
     fetch("/api/categories")
@@ -211,7 +253,7 @@ export function ComparatorView() {
       )
       .then((data: { items?: CategoryOption[] }) => {
         if (!cancelled) {
-          setCategories(data.items ?? []);
+          setAllCategories(data.items ?? []);
           setCategoriesLoaded(true);
           setCategoriesError(null);
         }
@@ -230,18 +272,148 @@ export function ComparatorView() {
     };
   }, [reloadTick, catReloadTick]);
 
+  // Load context-aware category counts (scoped to supermarket / active promos) for filters & top categories
+  useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams();
+    if (supermarket) params.set("supermarket", supermarket);
+    if (onlyPromos) params.set("onlyPromos", "true");
+    const qs = params.toString();
+
+    fetch(qs ? `/api/categories?${qs}` : "/api/categories")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { items?: CategoryOption[] } | null) => {
+        if (!cancelled && data?.items) {
+          setFilterCategories(data.items);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [supermarket, onlyPromos, reloadTick, catReloadTick]);
+
+  const activeCategories =
+    filterCategories.length > 0 ? filterCategories : allCategories;
+
   // Validate categoryId against loaded categories to prevent contradictory filter counts
   const parsedCategoryNum = rawCategoryId
     ? Number.parseInt(rawCategoryId, 10)
     : null;
   const matchedCategory =
     parsedCategoryNum !== null && Number.isFinite(parsedCategoryNum)
-      ? (categories.find((c) => c.id === parsedCategoryNum) ?? null)
+      ? (allCategories.find((c) => c.id === parsedCategoryNum) ?? null)
       : null;
   const effectiveCategoryId =
     categoriesLoaded && rawCategoryId && !matchedCategory ? "" : rawCategoryId;
 
+  const isDiscoveryMode =
+    !urlQuery &&
+    !effectiveCategoryId &&
+    !onlyPromos &&
+    sort === "unit_price" &&
+    !browseAll;
+
+  const topPurchasedCategories = useMemo(() => {
+    return activeCategories
+      .filter(
+        (cat) => (cat.purchaseCount ?? 0) > 0 && cat.productCount > 0,
+      )
+      .sort(
+        (a, b) =>
+          (b.purchaseCount ?? 0) - (a.purchaseCount ?? 0) ||
+          b.productCount - a.productCount,
+      )
+      .slice(0, 8);
+  }, [activeCategories]);
+
+  const suggestedCategories = useMemo(() => {
+    const normalized = normalizeForMatch(queryInput);
+    if (normalized.length < 2) return [];
+    const tokens = normalized.split(/\s+/).filter(Boolean);
+    return activeCategories
+      .filter((cat) => {
+        if (cat.productCount <= 0) return false;
+        const normName = normalizeForMatch(cat.name);
+        return tokens.every((t) => normName.includes(t));
+      })
+      .sort((a, b) => {
+        const aStarts = normalizeForMatch(a.name).startsWith(normalized) ? 0 : 1;
+        const bStarts = normalizeForMatch(b.name).startsWith(normalized) ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
+        return b.productCount - a.productCount;
+      })
+      .slice(0, 4);
+  }, [activeCategories, queryInput]);
+
+  // Fetch discovery landing blocks (Habituales + Ofertas activas) when no search/category/promo filter is active
   useEffect(() => {
+    if (!isDiscoveryMode) return;
+
+    const controller = new AbortController();
+    setDiscoveryLoading(true);
+
+    const freqParams = new URLSearchParams({
+      onlyFrequent: "true",
+      sort: "frequent",
+      limit: String(DISCOVERY_LIMIT),
+      offset: "0",
+    });
+    const promoParams = new URLSearchParams({
+      onlyPromos: "true",
+      sort: "unit_price",
+      limit: String(DISCOVERY_LIMIT),
+      offset: "0",
+    });
+    if (supermarket) {
+      freqParams.set("supermarket", supermarket);
+      promoParams.set("supermarket", supermarket);
+    }
+
+    Promise.all([
+      fetch(`/api/products?${freqParams.toString()}`, {
+        signal: controller.signal,
+      }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("No se pudieron cargar los habituales")))),
+      fetch(`/api/products?${promoParams.toString()}`, {
+        signal: controller.signal,
+      }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("No se pudieron cargar las ofertas")))),
+    ])
+      .then(
+        ([freqData, promoData]: [
+          { items?: ProductListItem[]; total?: number },
+          { items?: ProductListItem[]; total?: number },
+        ]) => {
+          const reconcile = (items: ProductListItem[]) =>
+            items.map((item) =>
+              isProductPendingDelete(item.id)
+                ? { ...item, inShoppingList: false, shoppingListItemId: null }
+                : item,
+            );
+          setFrequentProducts(reconcile(freqData.items ?? []));
+          setFrequentTotal(freqData.total ?? 0);
+          setPromoProducts(reconcile(promoData.items ?? []));
+          setPromoTotal(promoData.total ?? 0);
+          setError(null);
+        },
+      )
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : "Error desconocido");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setDiscoveryLoading(false);
+          setInitialLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [isDiscoveryMode, supermarket, reloadTick]);
+
+  useEffect(() => {
+    if (isDiscoveryMode) return;
     if (loadMoreControllerRef.current) {
       loadMoreControllerRef.current.abort();
       loadMoreControllerRef.current = null;
@@ -301,7 +473,24 @@ export function ComparatorView() {
     return () => {
       controller.abort();
     };
-  }, [urlQuery, supermarket, effectiveCategoryId, onlyPromos, sort, reloadTick]);
+  }, [
+    isDiscoveryMode,
+    urlQuery,
+    supermarket,
+    effectiveCategoryId,
+    onlyPromos,
+    sort,
+    reloadTick,
+  ]);
+
+  const updateAllProductLists = useCallback(
+    (updater: (prev: ProductListItem[]) => ProductListItem[]) => {
+      setProducts(updater);
+      setFrequentProducts(updater);
+      setPromoProducts(updater);
+    },
+    [],
+  );
 
   useEffect(() => {
     const onVisibility = () => {
@@ -320,7 +509,7 @@ export function ComparatorView() {
                   .filter((item) => !isListItemPendingDelete(item.id))
                   .map((item) => [item.productId, item.id]),
               );
-              setProducts((prev) =>
+              updateAllProductLists((prev) =>
                 prev.map((prod) => {
                   const listId = byProduct.get(prod.id) ?? null;
                   return {
@@ -361,7 +550,7 @@ export function ComparatorView() {
         clearTimeout(recentMoveRef.current.timerId);
       }
     };
-  }, []);
+  }, [updateAllProductLists]);
 
   async function handleLoadMore() {
     if (loadingMore || isFetching || products.length >= total) return;
@@ -433,7 +622,7 @@ export function ComparatorView() {
       notifyShoppingListChanged();
     } catch (err) {
       clearPendingListDelete(target.shoppingListItemId, target.productId);
-      setProducts((prev) =>
+      updateAllProductLists((prev) =>
         prev.map((item) =>
           item.id === target.productId
             ? {
@@ -465,7 +654,7 @@ export function ComparatorView() {
 
       const itemId = product.shoppingListItemId;
       markPendingListDelete(itemId, product.id);
-      setProducts((prev) =>
+      updateAllProductLists((prev) =>
         prev.map((item) =>
           item.id === product.id
             ? { ...item, inShoppingList: false, shoppingListItemId: null }
@@ -504,7 +693,7 @@ export function ComparatorView() {
       throw new Error("No se pudo añadir a la lista. Inténtalo de nuevo.");
     }
     const data = (await res.json()) as { item?: { id: string } };
-    setProducts((prev) =>
+    updateAllProductLists((prev) =>
       prev.map((item) =>
         item.id === product.id
           ? {
@@ -526,7 +715,7 @@ export function ComparatorView() {
     clearPendingListDelete(active.shoppingListItemId, active.productId);
     pendingRemovalRef.current = null;
     setPendingRemoval(null);
-    setProducts((prev) =>
+    updateAllProductLists((prev) =>
       prev.map((item) =>
         item.id === active.productId
           ? {
@@ -560,13 +749,13 @@ export function ComparatorView() {
     };
 
     const previousIndex = products.findIndex((p) => p.id === product.id);
-    const targetCatMeta = categories.find((c) => c.id === updated.categoryId);
+    const targetCatMeta = allCategories.find((c) => c.id === updated.categoryId);
     const matchesActiveFilter =
       !matchedCategory ||
       updated.categoryId === matchedCategory.id ||
       targetCatMeta?.parentId === matchedCategory.id;
 
-    setProducts((prev) => {
+    updateAllProductLists((prev) => {
       if (!matchesActiveFilter) {
         return prev.filter((item) => item.id !== product.id);
       }
@@ -656,6 +845,8 @@ export function ComparatorView() {
       supermarket: "",
       categoryId: "",
       onlyPromos: false,
+      sort: "unit_price",
+      all: false,
     });
   }
 
@@ -677,7 +868,7 @@ export function ComparatorView() {
 
       <section
         aria-label="Buscar y filtrar productos"
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+        className="sticky top-2 z-20 space-y-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-xs backdrop-blur-xs sm:top-[69px]"
       >
         <div className="relative">
           <input
@@ -718,6 +909,33 @@ export function ComparatorView() {
             </kbd>
           )}
         </div>
+
+        {suggestedCategories.length > 0 && (
+          <div
+            aria-label="Categorías sugeridas"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <span className="text-[11px] font-medium text-slate-500">
+              Ir a categoría:
+            </span>
+            {suggestedCategories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setQueryInput("");
+                  updateUrl({ q: "", categoryId: String(cat.id) });
+                }}
+                className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-accent-border bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent-deep transition hover:bg-[#fae4dc]"
+              >
+                <span>{cat.name}</span>
+                <span className="text-[11px] tabular-nums opacity-75">
+                  {cat.productCount}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2">
@@ -810,7 +1028,7 @@ export function ComparatorView() {
             } grid-cols-1 gap-2 sm:grid sm:grid-cols-2 lg:flex lg:items-center`}
           >
             <CategoryCombobox
-              categories={categories}
+              categories={activeCategories}
               value={matchedCategory ? matchedCategory.id : null}
               onChange={(nextId) =>
                 updateUrl({ categoryId: nextId !== null ? String(nextId) : "" })
@@ -820,6 +1038,7 @@ export function ComparatorView() {
               allowAllOption
               showCounts
               includeParentOption
+              hideEmpty
               error={categoriesError}
               onRetryLoad={() => setCatReloadTick((v) => v + 1)}
               className="lg:w-56"
@@ -861,33 +1080,35 @@ export function ComparatorView() {
         </div>
       </section>
 
-      <div
-        aria-live="polite"
-        className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500"
-      >
-        <span className="tabular-nums">
-          {initialLoading
-            ? "Buscando productos..."
-            : isFetching
-              ? "Actualizando resultados..."
-              : products.length < total
-                ? `Mostrando ${products.length} de ${total} productos`
-                : `${total} producto${total === 1 ? "" : "s"} encontrados`}
-          {!initialLoading && (
-            <span className="sm:hidden"> · {SORT_SHORT_LABELS[sort]}</span>
-          )}
-        </span>
+      {!isDiscoveryMode && (
+        <div
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500"
+        >
+          <span className="tabular-nums">
+            {initialLoading
+              ? "Buscando productos..."
+              : isFetching
+                ? "Actualizando resultados..."
+                : products.length < total
+                  ? `Mostrando ${products.length} de ${total} productos`
+                  : `${total} producto${total === 1 ? "" : "s"} encontrados`}
+            {!initialLoading && (
+              <span className="sm:hidden"> · {SORT_SHORT_LABELS[sort]}</span>
+            )}
+          </span>
 
-        {hasActiveFilters && !initialLoading && (
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="inline-flex min-h-11 cursor-pointer items-center px-1 font-semibold text-accent-deep underline decoration-dotted underline-offset-2 transition hover:text-accent sm:min-h-0"
-          >
-            Limpiar filtros
-          </button>
-        )}
-      </div>
+          {(hasActiveFilters || browseAll) && !initialLoading && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex min-h-11 cursor-pointer items-center px-1 font-semibold text-accent-deep underline decoration-dotted underline-offset-2 transition hover:text-accent sm:min-h-0"
+            >
+              {hasActiveFilters ? "Limpiar filtros" : "Volver al inicio"}
+            </button>
+          )}
+        </div>
+      )}
 
       {error && (
         <div
@@ -926,7 +1147,169 @@ export function ComparatorView() {
         </div>
       )}
 
-      {initialLoading && products.length === 0 && (
+      {isDiscoveryMode && !error && (
+        <div className="space-y-6">
+          {topPurchasedCategories.length > 0 && (
+            <section aria-labelledby="top-categories-heading" className="space-y-2.5">
+              <div className="flex items-baseline justify-between gap-2 px-1">
+                <h2
+                  id="top-categories-heading"
+                  className="text-base font-bold text-slate-900"
+                >
+                  Categorías que más compráis
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {topPurchasedCategories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => updateUrl({ categoryId: String(cat.id) })}
+                    className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-xs transition hover:border-slate-300 hover:bg-slate-50"
+                  >
+                    <span>{cat.name}</span>
+                    <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600">
+                      {cat.productCount}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {discoveryLoading &&
+            frequentProducts.length === 0 &&
+            promoProducts.length === 0 && (
+              <section
+                aria-hidden="true"
+                className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4"
+              >
+                {Array.from({ length: 8 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:p-3.5"
+                  >
+                    <div>
+                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
+                      <div className="mt-2 h-28 w-full animate-pulse rounded-xl bg-slate-100 sm:h-32" />
+                      <div className="mt-2.5 space-y-1.5">
+                        <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
+                        <div className="h-4 w-3/4 animate-pulse rounded bg-slate-100" />
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-2.5">
+                      <div className="h-5 w-14 animate-pulse rounded bg-slate-100" />
+                      <div className="h-9 w-16 animate-pulse rounded-xl bg-slate-100" />
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+
+          {!discoveryLoading && frequentProducts.length > 0 && (
+            <section aria-labelledby="frequent-heading" className="space-y-3">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <h2
+                  id="frequent-heading"
+                  className="text-base font-bold text-slate-900"
+                >
+                  Tus habituales
+                </h2>
+                {frequentTotal > frequentProducts.length && (
+                  <button
+                    type="button"
+                    onClick={() => updateUrl({ sort: "frequent" })}
+                    className="inline-flex min-h-9 cursor-pointer items-center text-xs font-semibold text-accent-deep transition hover:text-accent"
+                  >
+                    Ver todos ({frequentTotal}) →
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
+                {frequentProducts.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    categories={allCategories}
+                    categoriesError={categoriesError}
+                    onRetryCategories={() => setCatReloadTick((v) => v + 1)}
+                    onFilterCategory={(catId) =>
+                      updateUrl({ categoryId: String(catId) })
+                    }
+                    onToggleList={handleToggleList}
+                    onChangeCategory={handleChangeCategory}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {!discoveryLoading && promoProducts.length > 0 && (
+            <section aria-labelledby="promos-heading" className="space-y-3">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <h2
+                  id="promos-heading"
+                  className="text-base font-bold text-slate-900"
+                >
+                  Ofertas activas
+                </h2>
+                {promoTotal > promoProducts.length && (
+                  <button
+                    type="button"
+                    onClick={() => updateUrl({ onlyPromos: true })}
+                    className="inline-flex min-h-9 cursor-pointer items-center text-xs font-semibold text-accent-deep transition hover:text-accent"
+                  >
+                    Ver todas ({promoTotal}) →
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
+                {promoProducts.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    categories={allCategories}
+                    categoriesError={categoriesError}
+                    onRetryCategories={() => setCatReloadTick((v) => v + 1)}
+                    onFilterCategory={(catId) =>
+                      updateUrl({ categoryId: String(catId) })
+                    }
+                    onToggleList={handleToggleList}
+                    onChangeCategory={handleChangeCategory}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {!discoveryLoading &&
+            frequentProducts.length === 0 &&
+            promoProducts.length === 0 && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+                <p className="text-sm font-medium text-slate-800">
+                  Busca un producto o elige una categoría para comparar €/kg
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Tus habituales y categorías más compradas aparecerán aquí automáticamente a medida que tachéis productos en la lista.
+                </p>
+              </div>
+            )}
+
+          {!discoveryLoading && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => updateUrl({ all: true })}
+                className="min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+              >
+                Ver todo el catálogo
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!isDiscoveryMode && initialLoading && products.length === 0 && (
         <section
           aria-hidden="true"
           className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4"
@@ -957,7 +1340,7 @@ export function ComparatorView() {
         </section>
       )}
 
-      {!initialLoading && !error && products.length === 0 && (
+      {!isDiscoveryMode && !initialLoading && !error && products.length === 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
           {hasActiveFilters ? (
             <>
@@ -988,7 +1371,7 @@ export function ComparatorView() {
         </div>
       )}
 
-      {products.length > 0 && (
+      {!isDiscoveryMode && products.length > 0 && (
         <>
           <h2 className="sr-only">Resultados del comparador</h2>
           <section
@@ -1000,7 +1383,7 @@ export function ComparatorView() {
               <ProductCard
                 key={product.id}
                 product={product}
-                categories={categories}
+                categories={allCategories}
                 categoriesError={categoriesError}
                 onRetryCategories={() => setCatReloadTick((v) => v + 1)}
                 onFilterCategory={(catId) =>

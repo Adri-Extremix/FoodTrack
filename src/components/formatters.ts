@@ -85,6 +85,7 @@ export interface CategoryOption {
   name: string;
   parentId: number | null;
   productCount: number;
+  purchaseCount?: number;
 }
 
 export interface ProductListItem {

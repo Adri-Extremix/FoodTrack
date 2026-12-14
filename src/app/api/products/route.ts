@@ -10,8 +10,8 @@ import {
 } from "@/db/schema";
 import { getEffectivePrice, getUnitPrice } from "@/domain/pricing";
 import type { Supermarket } from "@/domain/types";
-import { normalizeText } from "@/domain/units";
 import { requireApiAuth } from "@/lib/api-auth";
+import { getProductSearchRank } from "@/lib/search-rank";
 
 const VALID_SUPERMARKETS = new Set<Supermarket>([
   "mercadona",
@@ -38,6 +38,7 @@ export async function GET(request: Request) {
     const supermarketParam = searchParams.get("supermarket")?.trim() ?? "";
     const categoryIdParam = searchParams.get("categoryId")?.trim() ?? "";
     const onlyPromos = searchParams.get("onlyPromos") === "true";
+    const onlyFrequent = searchParams.get("onlyFrequent") === "true";
     const uncategorized = searchParams.get("uncategorized") === "true";
     const includeUnavailable =
       searchParams.get("includeUnavailable") === "true";
@@ -92,11 +93,7 @@ export async function GET(request: Request) {
       .where(includeUnavailable ? undefined : eq(products.isAvailable, true));
 
     const now = new Date();
-    const queryTokens = query
-      ? normalizeText(query)
-          .split(/\s+/)
-          .filter(Boolean)
-      : [];
+    const hasQuery = query.length > 0;
 
     const selectedSupermarket = VALID_SUPERMARKETS.has(
       supermarketParam as Supermarket,
@@ -130,6 +127,18 @@ export async function GET(request: Request) {
             ? getUnitPrice(effective.price, unitQuantity)
             : null;
 
+        const searchRank = hasQuery
+          ? getProductSearchRank(
+              {
+                name: row.name,
+                brand: row.brand,
+                categoryName: row.categoryName,
+                parentCategoryName: row.parentCategoryName,
+              },
+              query,
+            )
+          : 0;
+
         return {
           id: row.id,
           supermarket: row.supermarket,
@@ -161,6 +170,7 @@ export async function GET(request: Request) {
           unitPrice,
           inShoppingList: row.shoppingListItemId !== null,
           shoppingListItemId: row.shoppingListItemId,
+          _searchRank: searchRank,
         };
       })
       .filter((item) => {
@@ -184,16 +194,19 @@ export async function GET(request: Request) {
         if (onlyPromos && !item.isPromo) {
           return false;
         }
-        if (queryTokens.length > 0) {
-          const searchable = normalizeText(
-            `${item.name} ${item.brand ?? ""} ${item.categoryName} ${item.parentCategoryName ?? ""}`,
-          );
-          return queryTokens.every((token) => searchable.includes(token));
+        if (onlyFrequent && item.purchaseCount <= 0) {
+          return false;
+        }
+        if (hasQuery && item._searchRank < 0) {
+          return false;
         }
         return true;
       });
 
     enriched.sort((a, b) => {
+      if (hasQuery && a._searchRank !== b._searchRank) {
+        return a._searchRank - b._searchRank;
+      }
       switch (sort) {
         case "price":
           return (a.effectivePrice ?? Infinity) - (b.effectivePrice ?? Infinity);
@@ -225,7 +238,11 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       total: enriched.length,
-      items: enriched.slice(offset, offset + limit),
+      items: enriched.slice(offset, offset + limit).map((item) => {
+        const copy = { ...item };
+        delete (copy as { _searchRank?: number })._searchRank;
+        return copy;
+      }),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Database error";
