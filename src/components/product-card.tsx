@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { prefetchZoomImage } from "@/lib/product-image";
 import { CategoryCombobox } from "./category-combobox";
 import { EstimatedBadge } from "./estimated-badge";
 import {
@@ -11,6 +12,7 @@ import {
   type CategoryOption,
   type ProductListItem,
 } from "./formatters";
+import { ProductImageLightbox } from "./product-image-lightbox";
 import { SupermarketMark } from "./supermarket-mark";
 
 interface ProductCardProps {
@@ -43,8 +45,10 @@ export function ProductCard({
   const [expandedTitle, setExpandedTitle] = useState(false);
   const [isClamped, setIsClamped] = useState(false);
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [cardError, setCardError] = useState<string | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const imageButtonRef = useRef<HTMLButtonElement>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -254,32 +258,37 @@ export function ProductCard({
           )}
         </div>
 
-        <div
-          className={`mt-1.5 flex h-28 items-center justify-center overflow-hidden rounded-xl sm:h-32 ${
-            showImage && product.imageUrl
-              ? "bg-packshot-stage dark:ring-1 dark:ring-inset dark:ring-black/10"
-              : "border border-line-hairline bg-surface-recessed"
-          }`}
-        >
-          {showImage && product.imageUrl ? (
-            // Standard img avoids Vercel Image Optimization limits for external supermarket thumbnails
-            // eslint-disable-next-line @next/next/no-img-element
+        {showImage && product.imageUrl ? (
+          <button
+            ref={imageButtonRef}
+            type="button"
+            onPointerDown={() => {
+              if (product.imageUrl) prefetchZoomImage(product.imageUrl);
+            }}
+            onClick={() => setLightboxOpen(true)}
+            aria-label={`Ampliar imagen de ${product.name}`}
+            className="mt-1.5 flex h-28 w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-xl bg-packshot-stage dark:ring-1 dark:ring-inset dark:ring-black/10 sm:h-32"
+          >
+            {/* Standard img avoids Vercel Image Optimization limits for external supermarket thumbnails */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={product.imageUrl}
               alt=""
               loading="lazy"
               onError={() => setFailedImageUrl(product.imageUrl)}
-              className="max-h-full max-w-full object-contain p-1 transition-transform duration-200 ease-out group-hover:scale-[1.03] dark:mix-blend-multiply"
+              className="max-h-full max-w-full object-contain p-1 transition-transform duration-200 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:transform-none dark:mix-blend-multiply"
             />
-          ) : (
+          </button>
+        ) : (
+          <div className="mt-1.5 flex h-28 items-center justify-center overflow-hidden rounded-xl border border-line-hairline bg-surface-recessed sm:h-32">
             <span
               aria-hidden="true"
               className="text-sm font-semibold text-ink-muted"
             >
               {meta.label.slice(0, 2).toUpperCase()}
             </span>
-          )}
-        </div>
+          </div>
+        )}
 
         {hasStatusRow && (
           <div className="mt-2 flex flex-wrap items-start gap-1">
@@ -429,6 +438,25 @@ export function ProductCard({
               : "+ Lista"}
         </button>
       </div>
+      {lightboxOpen && showImage && product.imageUrl && (
+        <ProductImageLightbox
+          imageUrl={product.imageUrl}
+          name={product.name}
+          supermarket={product.supermarket}
+          packagingText={product.packagingText}
+          effectivePrice={product.effectivePrice}
+          regularPrice={product.regularPrice}
+          isPromo={product.isPromo}
+          unitLabel={unitLabel}
+          productUrl={product.productUrl}
+          onClose={() => {
+            setLightboxOpen(false);
+            requestAnimationFrame(() => {
+              imageButtonRef.current?.focus();
+            });
+          }}
+        />
+      )}
     </article>
   );
 }

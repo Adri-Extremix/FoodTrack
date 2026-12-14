@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Supermarket } from "@/domain/types";
+import { prefetchZoomImage } from "@/lib/product-image";
 import { CategoryCombobox } from "./category-combobox";
+import { ProductImageLightbox } from "./product-image-lightbox";
 import { SupermarketMark } from "./supermarket-mark";
 import { ErrorToast, ToastStack, UndoToast } from "./toast";
 import {
@@ -43,40 +45,69 @@ interface RecentMove {
 }
 
 function InboxThumbnail({
-  imageUrl,
+  product,
   initials,
 }: {
-  imageUrl: string | null;
+  product: ProductListItem;
   initials: string;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const showImage = Boolean(imageUrl) && failedUrl !== imageUrl;
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const showImage = Boolean(product.imageUrl) && failedUrl !== product.imageUrl;
+
+  if (showImage && product.imageUrl) {
+    return (
+      <>
+        <button
+          ref={buttonRef}
+          type="button"
+          onPointerDown={() => {
+            if (product.imageUrl) prefetchZoomImage(product.imageUrl);
+          }}
+          onClick={() => setLightboxOpen(true)}
+          aria-label={`Ampliar imagen de ${product.name}`}
+          className="flex h-10 w-10 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border border-line-hairline bg-packshot-stage transition hover:border-line-strong dark:border-line-strong"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={product.imageUrl}
+            alt=""
+            loading="lazy"
+            onError={() => setFailedUrl(product.imageUrl)}
+            className="h-full w-full object-contain p-0.5 dark:mix-blend-multiply"
+          />
+        </button>
+        {lightboxOpen && (
+          <ProductImageLightbox
+            imageUrl={product.imageUrl}
+            name={product.name}
+            supermarket={product.supermarket}
+            packagingText={product.packagingText}
+            effectivePrice={product.effectivePrice}
+            regularPrice={product.regularPrice}
+            isPromo={product.isPromo}
+            productUrl={product.productUrl}
+            onClose={() => {
+              setLightboxOpen(false);
+              requestAnimationFrame(() => {
+                buttonRef.current?.focus();
+              });
+            }}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
-    <div
-      className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg ${
-        showImage && imageUrl
-          ? "border border-line-hairline bg-packshot-stage dark:border-line-strong"
-          : "border border-line-hairline bg-surface-recessed"
-      }`}
-    >
-      {showImage && imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={imageUrl}
-          alt=""
-          loading="lazy"
-          onError={() => setFailedUrl(imageUrl)}
-          className="h-full w-full object-contain p-0.5 dark:mix-blend-multiply"
-        />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="text-[11px] font-semibold text-ink-muted"
-        >
-          {initials}
-        </span>
-      )}
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line-hairline bg-surface-recessed">
+      <span
+        aria-hidden="true"
+        className="text-[11px] font-semibold text-ink-muted"
+      >
+        {initials}
+      </span>
     </div>
   );
 }
@@ -631,7 +662,7 @@ export function ManagementView() {
                   >
                     <div className="flex min-w-0 items-start gap-3">
                       <InboxThumbnail
-                        imageUrl={product.imageUrl}
+                        product={product}
                         initials={meta.label.slice(0, 2).toUpperCase()}
                       />
                       <div className="min-w-0">
