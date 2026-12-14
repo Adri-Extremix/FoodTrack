@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CategoryCombobox } from "./category-combobox";
 import { ComparatorLaunchpad } from "./comparator-launchpad";
+import { FoodTrackLoader } from "./foodtrack-loader";
 import type { CategoryOption, ProductListItem } from "./formatters";
 import {
   clearPendingListDelete,
@@ -1338,38 +1339,18 @@ export function ComparatorView() {
         </div>
       )}
 
-      {!isDiscoveryMode && initialLoading && products.length === 0 && (
-        <section
-          aria-hidden="true"
-          className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4"
-        >
-          {Array.from({ length: 8 }).map((_, index) => (
-            <div
-              key={index}
-              className="flex flex-col justify-between rounded-2xl border border-line bg-surface p-3 shadow-xs sm:p-3.5"
-            >
-              <div>
-                <div className="h-3.5 w-20 animate-pulse rounded bg-surface-muted" />
-                <div className="mt-2 h-28 w-full animate-pulse rounded-xl bg-surface-muted sm:h-32" />
-                <div className="mt-2.5 space-y-1.5">
-                  <div className="h-4 w-full animate-pulse rounded bg-surface-muted" />
-                  <div className="h-4 w-3/4 animate-pulse rounded bg-surface-muted" />
-                  <div className="h-3 w-1/2 animate-pulse rounded bg-surface-muted" />
-                </div>
-              </div>
-              <div className="mt-3 flex items-end justify-between border-t border-line-hairline pt-2.5">
-                <div className="space-y-1.5">
-                  <div className="h-5 w-14 animate-pulse rounded bg-surface-muted" />
-                  <div className="h-3 w-12 animate-pulse rounded bg-surface-muted" />
-                </div>
-                <div className="h-9 w-16 animate-pulse rounded-xl bg-surface-muted" />
-              </div>
-            </div>
-          ))}
-        </section>
+      {!isDiscoveryMode && (initialLoading || isFetching) && products.length === 0 && (
+        <FoodTrackLoader
+          label="Buscando productos..."
+          className="min-h-[42dvh]"
+        />
       )}
 
-      {!isDiscoveryMode && !initialLoading && !error && products.length === 0 && (
+      {!isDiscoveryMode &&
+        !initialLoading &&
+        !isFetching &&
+        !error &&
+        products.length === 0 && (
         <div className="rounded-2xl border border-line bg-surface p-8 text-center">
           {hasActiveFilters ? (
             <>
