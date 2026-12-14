@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Supermarket, UnitType } from "@/domain/types";
 import { EstimatedBadge } from "./estimated-badge";
+import { FoodTrackLoader } from "./foodtrack-loader";
 import { formatEuro, formatUnitPrice } from "./formatters";
 import { SupermarketMark } from "./supermarket-mark";
 import { ErrorToast, ToastStack, UndoToast } from "./toast";
@@ -833,6 +834,10 @@ export function ShoppingListView() {
   }, {});
   const storeCount = Object.keys(grouped).length;
 
+  if (loading) {
+    return <FoodTrackLoader label="Cargando lista..." />;
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-xs">
@@ -841,9 +846,7 @@ export function ShoppingListView() {
             Lista de la compra
           </h1>
           <p className="mt-0.5 text-xs tabular-nums text-ink-secondary">
-            {loading ? (
-              "Cargando lista..."
-            ) : checkedCount > 0 ? (
+            {checkedCount > 0 ? (
               <>
                 Pendiente:{" "}
                 <span className="font-semibold text-ink">
@@ -862,7 +865,7 @@ export function ShoppingListView() {
               </>
             )}
           </p>
-          {!loading && (hasAnyNotes || unpricedCount > 0 || lastSyncedAt) && (
+          {(hasAnyNotes || unpricedCount > 0 || lastSyncedAt) && (
             <p className="mt-0.5 text-[11px] tabular-nums text-ink-muted">
               {[
                 hasAnyNotes ? "Estimado a 1 ud./producto" : null,
@@ -877,23 +880,21 @@ export function ShoppingListView() {
           )}
         </div>
 
-        {!loading && (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={refreshing}
-              onClick={() => void refreshList("manual")}
-              className="min-h-11 cursor-pointer rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink-secondary transition hover:bg-surface-hover hover:text-ink disabled:opacity-50 sm:min-h-9"
-            >
-              {refreshing ? "Actualizando..." : "Actualizar"}
-            </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void refreshList("manual")}
+            className="min-h-11 cursor-pointer rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink-secondary transition hover:bg-surface-hover hover:text-ink disabled:opacity-50 sm:min-h-9"
+          >
+            {refreshing ? "Actualizando..." : "Actualizar"}
+          </button>
 
-            {!allChecked && renderClearControls("all", checkedCount, false)}
-          </div>
-        )}
+          {!allChecked && renderClearControls("all", checkedCount, false)}
+        </div>
       </div>
 
-      {!loading && allChecked && (
+      {allChecked && (
         <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-border bg-accent-soft px-4 py-3 text-xs text-accent-deep"
@@ -924,27 +925,7 @@ export function ShoppingListView() {
         </div>
       )}
 
-      {loading && (
-        <div
-          aria-hidden="true"
-          className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs"
-        >
-          <div className="flex items-center justify-between border-b border-line-hairline bg-surface-recessed px-4 py-2.5">
-            <div className="h-5 w-24 animate-pulse rounded-full bg-surface-muted" />
-            <div className="h-4 w-20 animate-pulse rounded bg-surface-muted" />
-          </div>
-          <div className="divide-y divide-line-hairline">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <div key={index} className="space-y-2 p-4">
-                <div className="h-4 w-2/3 animate-pulse rounded bg-surface-muted" />
-                <div className="h-3 w-1/3 animate-pulse rounded bg-surface-muted" />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {!loading && !error && items.length === 0 && (
+      {!error && items.length === 0 && (
         <div className="rounded-2xl border border-line bg-surface p-8 text-center">
           <p className="text-sm text-ink-secondary">
             Tu lista está vacía. Añade productos desde el Comparador.

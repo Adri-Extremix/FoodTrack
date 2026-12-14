@@ -89,7 +89,6 @@ export function ComparatorView() {
   const [queryInput, setQueryInput] = useState(urlQuery);
   const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [showBackToSearch, setShowBackToSearch] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [catReloadTick, setCatReloadTick] = useState(0);
 
@@ -139,15 +138,6 @@ export function ComparatorView() {
       // Ignore sessionStorage errors
     }
   }, [pathname, searchParams]);
-
-  // Show subtle mobile "↑ Buscar" button when scrolled down
-  useEffect(() => {
-    function onScroll() {
-      setShowBackToSearch(window.scrollY > 420);
-    }
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
   const updateUrl = useCallback(
     (patch: {
@@ -1424,20 +1414,6 @@ export function ComparatorView() {
             </div>
           )}
         </>
-      )}
-
-      {showBackToSearch && !pendingRemoval && !recentMove && !actionError && (
-        <button
-          type="button"
-          onClick={() => {
-            window.scrollTo({ top: 0, behavior: "smooth" });
-            searchInputRef.current?.focus();
-          }}
-          className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink shadow-xs transition hover:bg-surface-hover sm:hidden"
-        >
-          <span aria-hidden="true">↑</span>
-          <span>Buscar</span>
-        </button>
       )}
 
       {(pendingRemoval || recentMove || actionError) && (

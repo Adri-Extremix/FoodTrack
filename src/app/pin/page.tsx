@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState, type FormEvent } from "react";
+import { FoodTrackLoader } from "@/components/foodtrack-loader";
 import { FoodTrackLogoBadge } from "@/components/foodtrack-logo";
 import { sanitizeNextPath } from "@/lib/redirect";
 
@@ -125,9 +126,10 @@ export default function PinPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto mt-16 max-w-sm rounded-2xl border border-line bg-surface p-6 text-center text-xs text-ink-muted">
-          Cargando...
-        </div>
+        <FoodTrackLoader
+          label="Cargando acceso..."
+          className="min-h-[75dvh]"
+        />
       }
     >
       <PinForm />
