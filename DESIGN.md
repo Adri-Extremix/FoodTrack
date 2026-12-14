@@ -4,27 +4,36 @@ description: Household supermarket price comparator and shared shopping list bui
 colors:
   terracotta-clay: "#b84a27"
   terracotta-deep: "#9a3b1e"
+  terracotta-light: "#f2926e"
   terracotta-wash: "#fdf2ee"
+  terracotta-wash-dark: "#2c1b15"
   terracotta-tint: "#f3cfc3"
-  receipt-ink: "#0f172a"
-  receipt-ink-soft: "#1e293b"
-  paper-slate: "#f8fafc"
+  terracotta-border-dark: "#7c3822"
+  receipt-ink: "#1c1917"
+  receipt-ink-soft: "#292524"
+  warm-paper: "#f7f6f2"
   card-white: "#ffffff"
-  muted-surface: "#f1f5f9"
-  hairline-border: "#e2e8f0"
-  input-border: "#cbd5e1"
-  ink-secondary: "#475569"
-  ink-muted: "#64748b"
-  ink-faint: "#94a3b8"
-  promo-crimson: "#dc2626"
-  promo-crimson-ink: "#b91c1c"
-  promo-crimson-wash: "#fee2e2"
-  estimated-amber-ink: "#92400e"
-  estimated-amber-wash: "#fef3c7"
-  mercadona-green: "#059669"
-  lidl-blue: "#1d4ed8"
-  dia-rose: "#e11d48"
-  ahorramas-amber: "#d97706"
+  recessed-paper: "#f3f1eb"
+  muted-paper: "#ece9e1"
+  hairline-border: "#e6e2da"
+  input-border: "#d1cbc0"
+  ink-secondary: "#57534e"
+  ink-muted: "#6b655e"
+  charcoal-canvas: "#12100e"
+  charcoal-surface: "#1e1b18"
+  charcoal-recessed: "#171412"
+  charcoal-border: "#302a25"
+  charcoal-ink: "#f4f1ec"
+  packshot-stage-dark: "#e4dfd6"
+  promo-crimson: "#e7000b"
+  promo-crimson-ink: "#c10007"
+  promo-crimson-wash: "#ffe2e2"
+  estimated-amber-ink: "#973c00"
+  estimated-amber-wash: "#fef3c6"
+  mercadona-green: "#009966"
+  lidl-blue: "#1447e6"
+  dia-rose: "#ec003f"
+  ahorramas-amber: "#bb4d00"
 typography:
   metric:
     fontFamily: "Geist, system-ui, -apple-system, sans-serif"
@@ -91,13 +100,13 @@ components:
     rounded: "{rounded.lg}"
     padding: "6px 12px"
   button-secondary:
-    backgroundColor: "{colors.paper-slate}"
+    backgroundColor: "{colors.recessed-paper}"
     textColor: "{colors.ink-secondary}"
     typography: "{typography.label}"
     rounded: "{rounded.lg}"
     padding: "6px 12px"
   input-search:
-    backgroundColor: "{colors.paper-slate}"
+    backgroundColor: "{colors.recessed-paper}"
     textColor: "{colors.receipt-ink}"
     typography: "{typography.body}"
     rounded: "{rounded.lg}"
@@ -108,7 +117,7 @@ components:
     rounded: "{rounded.xl}"
     padding: "16px"
   chip-filter:
-    backgroundColor: "{colors.muted-surface}"
+    backgroundColor: "{colors.muted-paper}"
     textColor: "{colors.ink-secondary}"
     typography: "{typography.label}"
     rounded: "{rounded.pill}"
@@ -150,13 +159,19 @@ A cool neutral ledger canvas paired with a single warm Terracotta Clay brand acc
 - **Mercadona Green** (`#059669`): Mercadona store indicator dot/bar (and `#065f46` on `#d1fae5` reserved exclusively for successful cron sync status pills).
 - **Lidl Blue** (`#1d4ed8`), **Dia Rose** (`#e11d48`), **Ahorramás Amber** (`#d97706`): Store indicator dots/bars on neutral ink labels so chain identity never collides with status pills (`Oferta`, `Estimado`, `Correcto`).
 
-### Neutral
-- **Receipt Ink** (`#0f172a`, hover `#1e293b`): Primary headings, product names, effective prices, active navigation pills, and primary CTA buttons (`+ Lista`, `Entrar`).
-- **Paper Slate** (`#f8fafc`): Page canvas background, search input rest surface, and grouped list headers.
-- **Card White** (`#ffffff`): Primary card surfaces, select controls, and sticky header fill.
-- **Muted Surface** (`#f1f5f9`): Inactive filter chips, purchase-frequency pills, and inline note inputs.
-- **Hairline Border** (`#e2e8f0`) & **Input Border** (`#cbd5e1`): 1px structural boundaries on cards, dividers, and form fields.
-- **Ink Secondary / Muted / Faint** (`#475569`, `#64748b`, `#94a3b8`): Navigation links, packaging metadata, timestamps, placeholders, and struck-through regular prices.
+### Neutral (Warm Paper — Light Mode)
+- **Receipt Ink** (`#1c1917`, hover `#292524`): Primary headings, product names, effective prices, active navigation pills, and primary CTA buttons (`+ Lista`, `Entrar`).
+- **Warm Paper** (`#f7f6f2`): Page canvas background (`--canvas`).
+- **Card White** (`#ffffff`): Primary card surfaces, select controls, and sticky header fill (`--surface`).
+- **Recessed & Muted Paper** (`#f3f1eb` / `#ece9e1`): Search inputs at rest, grouped list headers, checked rows, inactive filter tracks, and skeletons.
+- **Hairline & Strong Borders** (`#e6e2da` / `#efece6` / `#d1cbc0`): 1px structural boundaries on cards, dividers, and form fields.
+- **Ink Secondary / Muted** (`#57534e`, `#6b655e`): Navigation links, packaging metadata, timestamps, placeholders, and struck-through prices (all ≥5.1:1 WCAG AA).
+
+### Dark Mode — Kitchen Charcoal (`.dark`, toggled via Claro / Oscuro / Sistema)
+- **Canvas & Surfaces:** Warm cast-iron charcoal canvas (`#12100e`), warm stone cards & sticky chrome (`#1e1b18`) with `1px` warm borders (`#302a25`), recessed inputs & grouped headers (`#171412`), and muted tracks (`#292521`) — zero cold navy blue.
+- **Inks & Controls:** Warm chalk primary ink (`#f4f1ec`), ash secondary (`#c2bab0`), pewter muted (`#9a9288` / `#928a80`, ≥5.2:1 AA). Unique active controls use warm bone (`#e7e1d8` with `#141210` ink), while repeated `+ Lista` buttons inside `ProductCard` use calm tactile charcoal (`#2b2622`, border `#4a423b`) transitioning into Terracotta Clay (`#b84a27`) on hover so prices stay the focal point.
+- **Brand Accent & Toasts:** Terracotta Clay (`#b84a27`) stays on the brand pill (`--accent`), while unit prices and `"En lista ✓"` use Terracotta Light (`#f2926e`, hover `#f7ad90`) on roasted wash (`#2c1b15`) with `#7c3822` border. Floating undo toasts elevate to `#2a2521` with `#524942` border and terracotta action buttons (`#f2926e` on `#3d241b`).
+- **Packshot Stage Rule:** External white-background supermarket product images sit inside a warm alabaster frame (`--packshot-stage: #e4dfd6`) with `dark:mix-blend-multiply` on the `<img>` so packshots blend cleanly without cold cyan tint or glare.
 
 ### Named Rules
 **The Store-Neutral Accent Rule.** FoodTrack's own UI accent must remain Terracotta Clay (`#b84a27` / `#9a3b1e`) so it never collides with supermarket chain colors (Mercadona green, Lidl blue, Dia rose, Ahorramás amber). Audit test: no FoodTrack brand mark, unit price, or list-state indicator uses green, blue, rose, or amber.
@@ -202,7 +217,7 @@ FoodTrack stays crisp and nearly flat: visual hierarchy comes from `1px` structu
 
 ## Components
 
-- **Responsive Navigation Bar:** Quiet, single-row top header on `sm+` (`#ffffff` with `1px` bottom border, `12px 16px` inner padding, terracotta brand lockup bubble wrapping the white `22px × 22px` `FoodTrackLogo` mark and white bold `FoodTrack` wordmark, and three `8px`-radius nav tabs `Comparador`, `Lista` with live pending badge, and `Gestión` using Receipt Ink fill when active). On `< 640px`, the same `<nav>` docks as a fixed 3-column bottom thumb bar (`min-h-11`, `safe-area-inset-bottom`) while the top header scrolls naturally. Hidden on `/pin`.
+- **Responsive Navigation Bar:** Quiet, single-row top header on `sm+` (`bg-surface` with `1px` `border-line`, `12px 16px` inner padding, terracotta brand lockup bubble wrapping the white `22px × 22px` `FoodTrackLogo` mark and white bold `FoodTrack` wordmark, three `8px`-radius nav tabs `Lista` with live pending badge, `Comparador`, and `Gestión` using `--control-primary` when active, and the 3-state `ThemeToggle` for `Claro / Oscuro / Sistema`). On `< 640px`, the same `<nav>` docks as a fixed 3-column bottom thumb bar (`min-h-11`, `safe-area-inset-bottom`) while the top header scrolls naturally. Hidden on `/pin`.
 - **Primary Action Button (`+ Lista`, `Entrar`):** High-contrast ink button for decisive actions. `12px` radius, Receipt Ink (`#0f172a`) fill, white semibold `12px` text, `6px 12px` padding (`10px` vertical full-width on `/pin`), darkening to `#1e293b` on hover and `50%` opacity when disabled.
 - **Confirmed Action Button (`En lista ✓`):** Calm terracotta acknowledgment that an item is already on the list. `12px` radius, Terracotta Wash (`#fdf2ee`) fill, `1px` Terracotta Tint (`#f3cfc3`) border, Terracotta Deep (`#9a3b1e`) text, `6px 12px` padding, shifting to `#fae4dc` on hover.
 - **Secondary Utility Button (`Limpiar tachados`):** Low-noise maintenance control. `12px` radius, Paper Slate (`#f8fafc`) fill, `1px` Input Border (`#cbd5e1`), Ink Secondary (`#475569`) text, `6px 12px` padding, darkening to `#f1f5f9` on hover.

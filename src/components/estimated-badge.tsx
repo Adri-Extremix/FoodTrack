@@ -65,7 +65,7 @@ export function EstimatedBadge() {
           }
           setOpen((v) => !v);
         }}
-        className="relative inline-flex cursor-pointer items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold leading-tight text-amber-800 transition hover:bg-amber-200 after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-[''] sm:after:hidden"
+        className="relative inline-flex cursor-pointer items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold leading-tight text-amber-800 transition hover:bg-amber-200 dark:bg-amber-950/80 dark:text-amber-300 dark:ring-1 dark:ring-inset dark:ring-amber-800/60 dark:hover:bg-amber-900/80 after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-[''] sm:after:hidden"
       >
         Estimado ?
       </button>
@@ -73,7 +73,7 @@ export function EstimatedBadge() {
         <span
           id={noteId}
           role="note"
-          className={`absolute top-full z-30 mt-1.5 block w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-normal leading-snug text-amber-900 shadow-xs ${
+          className={`absolute top-full z-30 mt-1.5 block w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-normal leading-snug text-amber-900 shadow-xs dark:border-amber-800/70 dark:bg-amber-950 dark:text-amber-200 ${
             alignRight ? "right-0" : "left-0"
           }`}
         >

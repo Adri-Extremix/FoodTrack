@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Supermarket } from "@/domain/types";
 import { CategoryCombobox } from "./category-combobox";
 import { SupermarketMark } from "./supermarket-mark";
+import { ErrorToast, ToastStack, UndoToast } from "./toast";
 import {
   formatDuration,
   formatEuro,
@@ -52,7 +53,13 @@ function InboxThumbnail({
   const showImage = Boolean(imageUrl) && failedUrl !== imageUrl;
 
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-100 bg-slate-50">
+    <div
+      className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg ${
+        showImage && imageUrl
+          ? "border border-line-hairline bg-packshot-stage dark:border-line-strong"
+          : "border border-line-hairline bg-surface-recessed"
+      }`}
+    >
       {showImage && imageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -60,12 +67,12 @@ function InboxThumbnail({
           alt=""
           loading="lazy"
           onError={() => setFailedUrl(imageUrl)}
-          className="h-full w-full object-contain p-0.5"
+          className="h-full w-full object-contain p-0.5 dark:mix-blend-multiply"
         />
       ) : (
         <span
           aria-hidden="true"
-          className="text-[11px] font-semibold text-slate-500"
+          className="text-[11px] font-semibold text-ink-muted"
         >
           {initials}
         </span>
@@ -392,10 +399,10 @@ export function ManagementView() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-lg font-bold text-slate-900">
+        <h1 className="text-lg font-bold text-ink">
           Gestión del catálogo
         </h1>
-        <p className="mt-0.5 text-xs text-slate-500">
+        <p className="mt-0.5 text-xs text-ink-muted">
           Clasifica productos pendientes y consulta las actualizaciones
           automáticas (lunes y viernes).
         </p>
@@ -404,13 +411,13 @@ export function ManagementView() {
       {overviewError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-200"
         >
           <span>{overviewError}</span>
           <button
             type="button"
             onClick={() => setOverviewReloadTick((v) => v + 1)}
-            className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
+            className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100 dark:hover:bg-amber-900 sm:min-h-9"
           >
             Reintentar
           </button>
@@ -422,11 +429,11 @@ export function ManagementView() {
           {Array.from({ length: 2 }).map((_, index) => (
             <div
               key={index}
-              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+              className="rounded-2xl border border-line bg-surface p-4 shadow-xs"
             >
-              <div className="h-5 w-20 animate-pulse rounded-full bg-slate-100" />
-              <div className="mt-2 h-7 w-16 animate-pulse rounded bg-slate-100" />
-              <div className="mt-1 h-3 w-24 animate-pulse rounded bg-slate-100" />
+              <div className="h-5 w-20 animate-pulse rounded-full bg-surface-muted" />
+              <div className="mt-2 h-7 w-16 animate-pulse rounded bg-surface-muted" />
+              <div className="mt-1 h-3 w-24 animate-pulse rounded bg-surface-muted" />
             </div>
           ))}
         </section>
@@ -436,13 +443,15 @@ export function ManagementView() {
             {counts.map((c) => (
               <div
                 key={c.supermarket}
-                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                className="rounded-2xl border border-line bg-surface p-4 shadow-xs"
               >
                 <SupermarketMark supermarket={c.supermarket} variant="heading" />
-                <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">
+                <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
                   {c.total}
                 </p>
-                <p className="text-xs text-slate-500">productos activos</p>
+                <p className="text-xs text-ink-muted">
+                  productos activos
+                </p>
               </div>
             ))}
           </section>
@@ -452,7 +461,7 @@ export function ManagementView() {
       {syncWarnings.length > 0 && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-200"
         >
           <div>
             <p className="font-semibold">Aviso de actualización del catálogo</p>
@@ -461,7 +470,7 @@ export function ManagementView() {
                 <li key={warning}>{warning}</li>
               ))}
             </ul>
-            <p className="mt-1.5 text-[11px] text-amber-800">
+            <p className="mt-1.5 text-[11px] text-amber-800 dark:text-amber-300">
               Las actualizaciones automáticas se reintentan cada lunes y
               viernes.
             </p>
@@ -469,24 +478,24 @@ export function ManagementView() {
           <button
             type="button"
             onClick={() => setOverviewReloadTick((v) => v + 1)}
-            className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
+            className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100 dark:hover:bg-amber-900 sm:min-h-9"
           >
             Comprobar de nuevo
           </button>
         </div>
       )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+      <section className="rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5">
         <div className="mb-3 flex items-start justify-between gap-4">
           <div>
             <h2
               ref={inboxHeadingRef}
               tabIndex={-1}
-              className="text-base font-bold text-slate-900 focus:outline-none"
+              className="text-base font-bold text-ink focus:outline-none"
             >
               Bandeja &ldquo;Sin clasificar (Otros)&rdquo;
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-ink-muted">
               Al mover un producto se conservará en futuras actualizaciones
               automáticas.
             </p>
@@ -497,7 +506,7 @@ export function ManagementView() {
                 ? "Cargando productos sin clasificar"
                 : `${uncategorizedTotal} productos sin clasificar`
             }
-            className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700"
+            className="shrink-0 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold tabular-nums text-ink-secondary"
           >
             {inboxLoading ? "…" : uncategorizedTotal}
           </span>
@@ -519,14 +528,14 @@ export function ManagementView() {
                   }
                 }}
                 placeholder="Buscar en bandeja..."
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 py-1.5 pr-9 pl-3 text-xs text-slate-900 placeholder:text-slate-500 focus:border-slate-900 focus:bg-white sm:min-h-9"
+                className="min-h-11 w-full rounded-xl border border-line-strong bg-surface-recessed py-1.5 pr-9 pl-3 text-xs text-ink placeholder:text-ink-muted focus:border-line-focus focus:bg-surface dark:focus:bg-surface-recessed sm:min-h-9"
               />
               {inboxQuery && (
                 <button
                   type="button"
                   aria-label="Limpiar búsqueda en bandeja"
                   onClick={() => setInboxQuery("")}
-                  className="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-sm font-semibold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
+                  className="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-sm font-semibold text-ink-muted transition hover:bg-surface-hover hover:text-ink"
                 >
                   ×
                 </button>
@@ -535,7 +544,7 @@ export function ManagementView() {
             <div
               role="group"
               aria-label="Filtrar bandeja por supermercado"
-              className="inline-flex items-center gap-1 rounded-full bg-slate-100 p-0.5"
+              className="inline-flex items-center gap-1 rounded-full bg-surface-muted p-0.5"
             >
               {(
                 [
@@ -551,8 +560,8 @@ export function ManagementView() {
                   onClick={() => setInboxStore(opt.value)}
                   className={`min-h-9 cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition sm:min-h-7 ${
                     inboxStore === opt.value
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "text-slate-700 hover:text-slate-900"
+                      ? "bg-control-primary text-control-primary-ink shadow-xs"
+                      : "text-ink-secondary hover:text-ink"
                   }`}
                 >
                   {opt.label}
@@ -565,7 +574,7 @@ export function ManagementView() {
         {inboxError && (
           <div
             role="alert"
-            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-200"
           >
             <span>{inboxError}</span>
             <button
@@ -579,36 +588,39 @@ export function ManagementView() {
         )}
 
         {inboxLoading ? (
-          <div aria-hidden="true" className="divide-y divide-slate-100">
+          <div
+            aria-hidden="true"
+            className="divide-y divide-line-hairline"
+          >
             {Array.from({ length: 3 }).map((_, index) => (
               <div
                 key={index}
                 className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 shrink-0 animate-pulse rounded-lg bg-slate-100" />
+                  <div className="h-10 w-10 shrink-0 animate-pulse rounded-lg bg-surface-muted" />
                   <div className="space-y-1.5">
-                    <div className="h-4 w-44 animate-pulse rounded bg-slate-100" />
-                    <div className="h-3 w-24 animate-pulse rounded bg-slate-100" />
+                    <div className="h-4 w-44 animate-pulse rounded bg-surface-muted" />
+                    <div className="h-3 w-24 animate-pulse rounded bg-surface-muted" />
                   </div>
                 </div>
-                <div className="h-9 w-full animate-pulse rounded-xl bg-slate-100 sm:w-56" />
+                <div className="h-9 w-full animate-pulse rounded-xl bg-surface-muted sm:w-56" />
               </div>
             ))}
           </div>
         ) : noCatalogYet ? (
-          <p className="py-4 text-center text-xs text-slate-500">
+          <p className="py-4 text-center text-xs text-ink-muted">
             Aún no hay productos sincronizados en el catálogo.
           </p>
         ) : uncategorized.length === 0 ? (
-          <p className="py-4 text-center text-xs text-slate-500">
+          <p className="py-4 text-center text-xs text-ink-muted">
             {debouncedInboxQuery || inboxStore
               ? "Ningún producto pendiente coincide con este filtro."
               : "Todo clasificado. No hay productos pendientes en “Otros”."}
           </p>
         ) : (
           <>
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-line-hairline">
               {uncategorized.map((product) => {
                 const meta = SUPERMARKET_META[product.supermarket];
                 const isBusy = Boolean(busyIds[product.id]);
@@ -625,16 +637,16 @@ export function ManagementView() {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <SupermarketMark supermarket={product.supermarket} />
-                          <span className="text-xs font-medium tabular-nums text-slate-700">
+                          <span className="text-xs font-medium tabular-nums text-ink-secondary">
                             {formatEuro(product.effectivePrice)}
                           </span>
                           {product.packagingText && (
-                            <span className="text-xs text-slate-500">
+                            <span className="text-xs text-ink-muted">
                               · {product.packagingText}
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-sm font-medium text-slate-900">
+                        <p className="mt-0.5 text-sm font-medium text-ink">
                           {product.productUrl ? (
                             <a
                               href={product.productUrl}
@@ -645,7 +657,7 @@ export function ManagementView() {
                               <span>{product.name}</span>
                               <span
                                 aria-hidden="true"
-                                className="text-[11px] text-slate-500"
+                                className="text-[11px] text-ink-muted"
                               >
                                 ↗
                               </span>
@@ -681,12 +693,12 @@ export function ManagementView() {
             </ul>
 
             {uncategorizedTotal > uncategorized.length && (
-              <div className="mt-3 flex justify-center border-t border-slate-100 pt-3">
+              <div className="mt-3 flex justify-center border-t border-line-hairline pt-3">
                 <button
                   type="button"
                   disabled={loadingMore}
                   onClick={() => void loadMoreInbox()}
-                  className="min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold tabular-nums text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:min-h-9"
+                  className="min-h-11 cursor-pointer rounded-xl border border-line-strong bg-surface px-4 py-2 text-xs font-semibold tabular-nums text-ink-secondary transition hover:bg-surface-hover disabled:opacity-50 sm:min-h-9"
                 >
                   {loadingMore
                     ? "Cargando..."
@@ -698,8 +710,8 @@ export function ManagementView() {
         )}
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
-        <h2 className="mb-3 text-base font-bold text-slate-900">
+      <section className="rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5">
+        <h2 className="mb-3 text-base font-bold text-ink">
           Últimas actualizaciones automáticas
         </h2>
 
@@ -708,23 +720,23 @@ export function ManagementView() {
             {Array.from({ length: 2 }).map((_, index) => (
               <div
                 key={index}
-                className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 p-3"
+                className="flex items-center justify-between gap-4 rounded-xl border border-line-hairline p-3"
               >
                 <div className="flex items-center gap-2">
-                  <div className="h-5 w-20 animate-pulse rounded-full bg-slate-100" />
-                  <div className="h-5 w-16 animate-pulse rounded-full bg-slate-100" />
+                  <div className="h-5 w-20 animate-pulse rounded-full bg-surface-muted" />
+                  <div className="h-5 w-16 animate-pulse rounded-full bg-surface-muted" />
                 </div>
-                <div className="h-4 w-32 animate-pulse rounded bg-slate-100" />
+                <div className="h-4 w-32 animate-pulse rounded bg-surface-muted" />
               </div>
             ))}
           </div>
         ) : runs.length === 0 ? (
-          <p className="py-4 text-center text-xs text-slate-500">
+          <p className="py-4 text-center text-xs text-ink-muted">
             Aún no se ha ejecutado ninguna actualización automática.
           </p>
         ) : (
           <>
-            <ul className="divide-y divide-slate-100 sm:hidden">
+            <ul className="divide-y divide-line-hairline sm:hidden">
               {runs.map((run) => {
                 const duration = formatDuration(run.startedAt, run.finishedAt);
                 return (
@@ -735,30 +747,30 @@ export function ManagementView() {
                         <span
                           className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                             run.status === "success"
-                              ? "bg-emerald-100 text-emerald-800"
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300"
                               : run.status === "failed"
-                                ? "bg-red-100 text-red-700"
-                                : "bg-amber-100 text-amber-800"
+                                ? "bg-red-100 text-red-700 dark:bg-red-950/80 dark:text-red-300"
+                                : "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300"
                           }`}
                         >
                           {SYNC_STATUS_LABEL[run.status]}
                         </span>
                       </div>
-                      <span className="tabular-nums text-slate-500">
+                      <span className="tabular-nums text-ink-muted">
                         {formatShortDateTime(run.startedAt)}
                         {duration ? ` · ${duration}` : ""}
                       </span>
                     </div>
-                    <p className="tabular-nums text-slate-600">
+                    <p className="tabular-nums text-ink-secondary">
                       {run.itemsProcessed} revisados · {run.itemsCreated} nuevos
                       · {run.itemsUpdated} actualizados
                     </p>
                     {run.errorMessage && (
-                      <details className="text-[11px] text-red-600">
+                      <details className="text-[11px] text-red-600 dark:text-red-400">
                         <summary className="cursor-pointer font-medium">
                           Ver detalle del error
                         </summary>
-                        <p className="mt-1 break-words text-red-700">
+                        <p className="mt-1 break-words text-red-700 dark:text-red-300">
                           {run.errorMessage}
                         </p>
                       </details>
@@ -770,17 +782,20 @@ export function ManagementView() {
 
             <div className="hidden overflow-x-auto sm:block">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 text-slate-500">
+                <caption className="sr-only">
+                  Últimas actualizaciones automáticas
+                </caption>
+                <thead className="border-b border-line text-ink-muted">
                   <tr>
-                    <th className="py-2 pr-3">Supermercado</th>
-                    <th className="py-2 pr-3">Estado</th>
-                    <th className="py-2 pr-3 text-right">Revisados</th>
-                    <th className="py-2 pr-3 text-right">Nuevos</th>
-                    <th className="py-2 pr-3 text-right">Actualizados</th>
-                    <th className="py-2 text-right">Fecha y duración</th>
+                    <th scope="col" className="py-2 pr-3">Supermercado</th>
+                    <th scope="col" className="py-2 pr-3">Estado</th>
+                    <th scope="col" className="py-2 pr-3 text-right">Revisados</th>
+                    <th scope="col" className="py-2 pr-3 text-right">Nuevos</th>
+                    <th scope="col" className="py-2 pr-3 text-right">Actualizados</th>
+                    <th scope="col" className="py-2 text-right">Fecha y duración</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-line-hairline">
                   {runs.map((run) => {
                     const duration = formatDuration(
                       run.startedAt,
@@ -795,35 +810,35 @@ export function ManagementView() {
                           <span
                             className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                               run.status === "success"
-                                ? "bg-emerald-100 text-emerald-800"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300"
                                 : run.status === "failed"
-                                  ? "bg-red-100 text-red-700"
-                                  : "bg-amber-100 text-amber-800"
+                                  ? "bg-red-100 text-red-700 dark:bg-red-950/80 dark:text-red-300"
+                                  : "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300"
                             }`}
                           >
                             {SYNC_STATUS_LABEL[run.status]}
                           </span>
                           {run.errorMessage && (
-                            <details className="mt-1 max-w-xs text-[11px] text-red-600">
+                            <details className="mt-1 max-w-xs text-[11px] text-red-600 dark:text-red-400">
                               <summary className="cursor-pointer font-medium">
                                 Ver detalle del error
                               </summary>
-                              <p className="mt-1 break-words text-red-700">
+                              <p className="mt-1 break-words text-red-700 dark:text-red-300">
                                 {run.errorMessage}
                               </p>
                             </details>
                           )}
                         </td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums text-slate-600">
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-ink-secondary">
                           {run.itemsProcessed}
                         </td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums text-slate-600">
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-ink-secondary">
                           {run.itemsCreated}
                         </td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums text-slate-600">
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-ink-secondary">
                           {run.itemsUpdated}
                         </td>
-                        <td className="py-2.5 text-right tabular-nums text-slate-500">
+                        <td className="py-2.5 text-right tabular-nums text-ink-muted">
                           {formatShortDateTime(run.startedAt)}
                           {duration ? ` · ${duration}` : ""}
                         </td>
@@ -838,46 +853,24 @@ export function ManagementView() {
       </section>
 
       {(recentMove || actionError) && (
-        <div className="fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 space-y-2 sm:right-6 sm:bottom-6 sm:left-auto sm:w-full sm:max-w-md">
+        <ToastStack>
           {recentMove && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-white shadow-xs"
-            >
-              <span className="truncate">
-                Movido{" "}
-                <strong className="font-semibold">
-                  {recentMove.product.name}
-                </strong>{" "}
-                a {recentMove.categoryName}
-              </span>
-              <button
-                type="button"
-                onClick={() => void undoMove()}
-                className="min-h-9 shrink-0 cursor-pointer rounded-lg bg-white/15 px-3 py-1.5 font-semibold text-white transition hover:bg-white/25"
-              >
-                Deshacer
-              </button>
-            </div>
+            <UndoToast onUndo={() => void undoMove()}>
+              Movido{" "}
+              <strong className="font-semibold">
+                {recentMove.product.name}
+              </strong>{" "}
+              a {recentMove.categoryName}
+            </UndoToast>
           )}
 
           {actionError && (
-            <div
-              role="alert"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 shadow-xs"
-            >
-              <span>{actionError}</span>
-              <button
-                type="button"
-                onClick={() => setActionError(null)}
-                className="min-h-9 shrink-0 cursor-pointer rounded-lg px-2 py-1 font-semibold underline underline-offset-2"
-              >
-                Cerrar
-              </button>
-            </div>
+            <ErrorToast
+              message={actionError}
+              onDismiss={() => setActionError(null)}
+            />
           )}
-        </div>
+        </ToastStack>
       )}
     </div>
   );

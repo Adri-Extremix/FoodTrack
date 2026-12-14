@@ -19,7 +19,7 @@ export function SupermarketMark({
   if (variant === "heading") {
     return (
       <Tag
-        className={`inline-flex items-center gap-2 text-sm font-bold tracking-tight text-slate-900 ${className}`.trim()}
+        className={`inline-flex items-center gap-2 text-sm font-bold tracking-tight text-ink ${className}`.trim()}
       >
         <span
           aria-hidden="true"
@@ -32,7 +32,7 @@ export function SupermarketMark({
 
   return (
     <Tag
-      className={`inline-flex items-center gap-1.5 py-0.5 text-[11px] font-semibold leading-tight text-slate-700 ${className}`.trim()}
+      className={`inline-flex items-center gap-1.5 py-0.5 text-[11px] font-semibold leading-tight text-ink-secondary ${className}`.trim()}
     >
       <span
         aria-hidden="true"

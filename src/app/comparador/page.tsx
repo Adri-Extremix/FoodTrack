@@ -5,7 +5,7 @@ export default function ComparatorPage() {
   return (
     <Suspense
       fallback={
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+        <div className="rounded-2xl border border-line bg-surface p-6 text-center text-xs text-ink-muted">
           Cargando comparador...
         </div>
       }

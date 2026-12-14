@@ -137,7 +137,7 @@ export function ProductCard({
   }
 
   return (
-    <article className="group relative flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 shadow-xs transition hover:border-slate-300 sm:p-3.5">
+    <article className="group relative flex min-w-0 flex-col justify-between rounded-2xl border border-line bg-surface p-3 shadow-xs transition hover:border-line-strong sm:p-3.5">
       <div className="flex min-w-0 flex-col">
         <div
           ref={menuContainerRef}
@@ -159,7 +159,7 @@ export function ProductCard({
               }
               setMenuOpen((v) => !v);
             }}
-            className="-mr-1.5 -my-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 sm:min-h-8 sm:min-w-8"
+            className="-mr-1.5 -my-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink sm:min-h-8 sm:min-w-8"
           >
             <svg
               aria-hidden="true"
@@ -178,13 +178,13 @@ export function ProductCard({
               id={menuId}
               role="menu"
               aria-label={`Opciones de ${product.name}`}
-              className={`absolute top-10 z-20 w-52 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs sm:top-8 ${
+              className={`absolute top-10 z-20 w-52 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-surface p-1.5 shadow-xs dark:border-line-strong sm:top-8 ${
                 menuAlignLeft ? "left-0" : "right-0"
               }`}
             >
-              <div className="border-b border-slate-100 px-2.5 py-1.5">
+              <div className="border-b border-line-hairline px-2.5 py-1.5">
                 <p
-                  className="truncate text-[11px] font-medium text-slate-600"
+                  className="truncate text-[11px] font-medium text-ink-secondary"
                   title={
                     product.parentCategoryName
                       ? `${product.parentCategoryName} · ${product.categoryName}`
@@ -196,7 +196,7 @@ export function ProductCard({
                     : product.categoryName}
                 </p>
                 {product.categorySource === "manual" && (
-                  <span className="mt-0.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                  <span className="mt-0.5 inline-block rounded bg-surface-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary">
                     Categoría manual
                   </span>
                 )}
@@ -211,7 +211,7 @@ export function ProductCard({
                       setMenuOpen(false);
                       onFilterCategory(product.categoryId);
                     }}
-                    className="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:min-h-0"
+                    className="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-ink-secondary transition hover:bg-surface-hover hover:text-ink sm:min-h-0"
                   >
                     <span>Filtrar por categoría</span>
                   </button>
@@ -225,7 +225,7 @@ export function ProductCard({
                     setCardError(null);
                     setEditingCategory(true);
                   }}
-                  className="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:min-h-0"
+                  className="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-ink-secondary transition hover:bg-surface-hover hover:text-ink sm:min-h-0"
                 >
                   <span>Cambiar categoría</span>
                 </button>
@@ -237,10 +237,10 @@ export function ProductCard({
                     rel="noreferrer"
                     role="menuitem"
                     onClick={() => setMenuOpen(false)}
-                    className="flex min-h-10 w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:min-h-0"
+                    className="flex min-h-10 w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-ink-secondary transition hover:bg-surface-hover hover:text-ink sm:min-h-0"
                   >
                     <span>Ver en {meta.label}</span>
-                    <span aria-hidden="true" className="text-slate-500">
+                    <span aria-hidden="true" className="text-ink-muted">
                       ↗
                     </span>
                     <span className="sr-only">
@@ -257,8 +257,8 @@ export function ProductCard({
         <div
           className={`mt-1.5 flex h-28 items-center justify-center overflow-hidden rounded-xl sm:h-32 ${
             showImage && product.imageUrl
-              ? "bg-white"
-              : "border border-slate-100 bg-slate-50"
+              ? "bg-packshot-stage dark:ring-1 dark:ring-inset dark:ring-black/10"
+              : "border border-line-hairline bg-surface-recessed"
           }`}
         >
           {showImage && product.imageUrl ? (
@@ -269,12 +269,12 @@ export function ProductCard({
               alt=""
               loading="lazy"
               onError={() => setFailedImageUrl(product.imageUrl)}
-              className="max-h-full max-w-full object-contain p-1 transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+              className="max-h-full max-w-full object-contain p-1 transition-transform duration-200 ease-out group-hover:scale-[1.03] dark:mix-blend-multiply"
             />
           ) : (
             <span
               aria-hidden="true"
-              className="text-sm font-semibold text-slate-500"
+              className="text-sm font-semibold text-ink-muted"
             >
               {meta.label.slice(0, 2).toUpperCase()}
             </span>
@@ -284,7 +284,7 @@ export function ProductCard({
         {hasStatusRow && (
           <div className="mt-2 flex flex-wrap items-start gap-1">
             {product.isPromo && (
-              <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+              <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-950/80 dark:text-red-300 dark:ring-1 dark:ring-inset dark:ring-red-800/60">
                 {promoUntilLabel ? `Oferta · ${promoUntilLabel}` : "Oferta"}
               </span>
             )}
@@ -293,7 +293,7 @@ export function ProductCard({
               <span
                 title={`Comprado ${product.purchaseCount} ${product.purchaseCount === 1 ? "vez" : "veces"}`}
                 aria-label={`Comprado ${product.purchaseCount} ${product.purchaseCount === 1 ? "vez" : "veces"}`}
-                className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-ink-secondary"
               >
                 Comprado ×{product.purchaseCount}
               </span>
@@ -304,7 +304,7 @@ export function ProductCard({
         <h3
           ref={titleRef}
           title={product.name}
-          className={`${hasStatusRow ? "mt-1.5" : "mt-2.5"} text-sm font-semibold leading-snug text-slate-900 ${
+          className={`${hasStatusRow ? "mt-1.5" : "mt-2.5"} text-sm font-semibold leading-snug text-ink ${
             expandedTitle ? "" : "line-clamp-2"
           }`}
         >
@@ -313,7 +313,7 @@ export function ProductCard({
               type="button"
               aria-expanded={expandedTitle}
               onClick={() => setExpandedTitle((v) => !v)}
-              className={`cursor-pointer text-left hover:text-slate-700 ${
+              className={`cursor-pointer text-left hover:text-ink-secondary ${
                 expandedTitle ? "" : "line-clamp-2"
               }`}
             >
@@ -325,7 +325,7 @@ export function ProductCard({
         </h3>
 
         {product.packagingText && (
-          <p className="mt-1 truncate text-xs text-slate-500">
+          <p className="mt-1 truncate text-xs text-ink-muted">
             {product.packagingText}
           </p>
         )}
@@ -336,7 +336,7 @@ export function ProductCard({
           <div
             aria-hidden="true"
             onClick={closeCategoryEditor}
-            className="fixed inset-0 z-40 bg-slate-900/20 sm:hidden"
+            className="fixed inset-0 z-40 bg-backdrop sm:hidden"
           />
           <div
             onKeyDown={(e) => {
@@ -344,13 +344,13 @@ export function ProductCard({
                 closeCategoryEditor();
               }
             }}
-            className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:static sm:mt-2.5 sm:rounded-xl sm:bg-slate-50 sm:p-2.5"
+            className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 rounded-2xl border border-line bg-surface p-3.5 shadow-xs dark:border-line-strong sm:static sm:mt-2.5 sm:rounded-xl sm:bg-surface-recessed sm:p-2.5"
           >
-            <p className="mb-1 truncate text-xs font-semibold text-slate-900 sm:hidden">
+            <p className="mb-1 truncate text-xs font-semibold text-ink sm:hidden">
               {product.name}
             </p>
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-slate-600">
+              <span className="text-[11px] font-medium text-ink-secondary">
                 {product.categorySource === "manual"
                   ? "Categoría manual:"
                   : "Mover a categoría:"}
@@ -358,7 +358,7 @@ export function ProductCard({
               <button
                 type="button"
                 onClick={closeCategoryEditor}
-                className="inline-flex min-h-10 shrink-0 cursor-pointer items-center rounded-lg px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-200 hover:text-slate-900 sm:min-h-8 sm:px-2 sm:text-[11px]"
+                className="inline-flex min-h-10 shrink-0 cursor-pointer items-center rounded-lg px-2.5 py-1 text-xs font-medium text-ink-secondary transition hover:bg-surface-hover hover:text-ink sm:min-h-8 sm:px-2 sm:text-[11px]"
               >
                 Cancelar
               </button>
@@ -378,21 +378,24 @@ export function ProductCard({
       )}
 
       {cardError && (
-        <p role="alert" className="mt-2 text-xs font-medium text-red-700">
+        <p
+          role="alert"
+          className="mt-2 text-xs font-medium text-red-700 dark:text-red-400"
+        >
           {cardError}
         </p>
       )}
 
-      <div className="mt-3 flex flex-col items-stretch gap-2 border-t border-slate-100 pt-2.5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mt-3 flex flex-col items-stretch gap-2 border-t border-line-hairline pt-2.5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
-            <span className="text-base font-bold leading-tight text-slate-900 sm:text-lg">
+            <span className="text-base font-bold leading-tight text-ink sm:text-lg">
               {formatEuro(product.effectivePrice)}
             </span>
             {product.isPromo &&
               product.regularPrice !== null &&
               product.regularPrice !== product.effectivePrice && (
-                <span className="text-[11px] text-slate-500 line-through">
+                <span className="text-[11px] text-ink-muted line-through">
                   {formatEuro(product.regularPrice)}
                 </span>
               )}
@@ -413,10 +416,10 @@ export function ProductCard({
               : `Añadir ${product.name} a la lista`
           }
           onClick={handleListClick}
-          className={`min-h-10 w-full shrink-0 cursor-pointer rounded-xl px-2.5 py-2 text-xs font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:w-auto sm:px-3 ${
+          className={`min-h-10 w-full shrink-0 cursor-pointer rounded-xl border px-2.5 py-2 text-xs font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:w-auto sm:px-3 ${
             product.inShoppingList
-              ? "border border-accent-border bg-accent-soft text-accent-deep hover:bg-[#fae4dc]"
-              : "bg-slate-900 text-white hover:bg-slate-800"
+              ? "border-accent-border bg-accent-soft text-accent-deep hover:bg-accent-soft-hover"
+              : "border-control-card-border bg-control-card text-control-card-ink hover:border-control-card-hover hover:bg-control-card-hover"
           }`}
         >
           {busyList

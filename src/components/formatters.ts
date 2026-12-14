@@ -6,19 +6,19 @@ export const SUPERMARKET_META: Record<
 > = {
   mercadona: {
     label: "Mercadona",
-    indicatorClass: "bg-emerald-600",
+    indicatorClass: "bg-emerald-600 dark:bg-emerald-400",
   },
   lidl: {
     label: "Lidl",
-    indicatorClass: "bg-blue-700",
+    indicatorClass: "bg-blue-700 dark:bg-blue-400",
   },
   dia: {
     label: "Dia",
-    indicatorClass: "bg-rose-600",
+    indicatorClass: "bg-rose-600 dark:bg-rose-400",
   },
   ahorramas: {
     label: "Ahorramás",
-    indicatorClass: "bg-amber-600",
+    indicatorClass: "bg-amber-700 dark:bg-amber-400",
   },
 };
 

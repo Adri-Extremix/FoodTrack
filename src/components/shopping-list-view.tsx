@@ -6,6 +6,7 @@ import type { Supermarket, UnitType } from "@/domain/types";
 import { EstimatedBadge } from "./estimated-badge";
 import { formatEuro, formatUnitPrice } from "./formatters";
 import { SupermarketMark } from "./supermarket-mark";
+import { ErrorToast, ToastStack, UndoToast } from "./toast";
 import {
   clearPendingListDelete,
   isListItemPendingDelete,
@@ -554,7 +555,7 @@ export function ShoppingListView() {
         <button
           type="button"
           onClick={() => setConfirmClearScope(scope)}
-          className={`cursor-pointer rounded-xl border border-slate-300 bg-slate-50 font-semibold text-slate-700 transition hover:bg-slate-100 active:translate-y-px ${
+          className={`cursor-pointer rounded-xl border border-line-strong bg-surface-recessed font-semibold text-ink-secondary transition hover:bg-surface-hover active:translate-y-px ${
             compact
               ? "min-h-9 px-2.5 py-1 text-[11px] sm:min-h-7"
               : "min-h-11 px-3.5 py-2 text-xs sm:min-h-9"
@@ -583,7 +584,7 @@ export function ShoppingListView() {
           type="button"
           disabled={isBusy}
           onClick={() => setConfirmClearScope(null)}
-          className={`cursor-pointer rounded-xl border border-slate-300 bg-white font-medium text-slate-600 transition hover:bg-slate-50 ${
+          className={`cursor-pointer rounded-xl border border-line-strong bg-surface font-medium text-ink-secondary transition hover:bg-surface-hover ${
             compact
               ? "min-h-9 px-2.5 py-1 text-[11px] sm:min-h-7"
               : "min-h-11 px-3 py-2 text-xs sm:min-h-9"
@@ -611,7 +612,7 @@ export function ShoppingListView() {
       <li
         key={item.id}
         className={`px-3.5 py-3 sm:px-4 sm:py-3.5 ${
-          item.checked ? "bg-slate-50/80" : ""
+          item.checked ? "bg-surface-recessed/80" : ""
         }`}
       >
         <div className="flex items-start gap-2">
@@ -628,30 +629,28 @@ export function ShoppingListView() {
                   checked={item.checked}
                   disabled={Boolean(pendingIds[item.id])}
                   onChange={() => void toggleChecked(item)}
-                  className="h-5 w-5 cursor-pointer rounded border-slate-300 accent-accent"
+                  className="h-5 w-5 cursor-pointer rounded border-line-strong accent-accent"
                 />
               </span>
               <span className="min-w-0 flex-1">
                 <span
                   className={`block text-sm font-semibold leading-snug ${
-                    item.checked
-                      ? "text-slate-500 line-through"
-                      : "text-slate-900"
+                    item.checked ? "text-ink-muted line-through" : "text-ink"
                   }`}
                 >
                   {item.name}
                 </span>
                 <span
                   className={`mt-0.5 block text-xs tabular-nums ${
-                    item.checked ? "text-slate-400" : "text-slate-600"
+                    item.checked ? "text-ink-faint" : "text-ink-secondary"
                   }`}
                 >
                   {item.packagingText ? `${item.packagingText} · ` : ""}
                   <span
                     className={
                       item.checked
-                        ? "font-medium text-slate-500"
-                        : "font-medium text-slate-800"
+                        ? "font-medium text-ink-faint"
+                        : "font-medium text-ink"
                     }
                   >
                     {formatEuro(item.effectivePrice)}
@@ -662,7 +661,7 @@ export function ShoppingListView() {
                       <span
                         className={
                           item.checked
-                            ? "font-medium text-slate-400"
+                            ? "font-medium text-ink-faint"
                             : "font-semibold text-accent-deep"
                         }
                       >
@@ -678,7 +677,7 @@ export function ShoppingListView() {
               {(item.isPromo || item.isEstimated) && (
                 <div className="mt-1.5 flex flex-wrap items-start gap-1.5">
                   {item.isPromo && (
-                    <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                    <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-950/80 dark:text-red-300 dark:ring-1 dark:ring-inset dark:ring-red-800/60">
                       Oferta
                     </span>
                   )}
@@ -687,7 +686,7 @@ export function ShoppingListView() {
               )}
 
               {item.checked && hasNote && (
-                <p className="mt-1.5 text-xs text-slate-600">
+                <p className="mt-1.5 text-xs text-ink-secondary">
                   Nota: {noteValue}
                 </p>
               )}
@@ -711,10 +710,10 @@ export function ShoppingListView() {
                       }
                     }}
                     placeholder="Ej. 2 briks, maduros..."
-                    className="min-h-10 w-full max-w-sm rounded-lg border border-transparent bg-slate-100/80 px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-500 focus:border-slate-300 focus:bg-white sm:min-h-9"
+                    className="min-h-10 w-full max-w-sm rounded-lg border border-transparent bg-surface-muted/80 px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-line-strong focus:bg-surface dark:focus:bg-surface-recessed sm:min-h-9"
                   />
                   {noteValue.length >= 100 && (
-                    <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
+                    <span className="shrink-0 text-[11px] tabular-nums text-ink-muted">
                       {noteValue.length}/{NOTE_MAX_LENGTH}
                     </span>
                   )}
@@ -724,7 +723,7 @@ export function ShoppingListView() {
                     className={`shrink-0 text-[11px] ${
                       status === "saved"
                         ? "font-medium text-accent-deep"
-                        : "text-slate-500"
+                        : "text-ink-muted"
                     }`}
                   >
                     {status === "saving"
@@ -737,7 +736,7 @@ export function ShoppingListView() {
                     <button
                       type="button"
                       onClick={() => void saveNote(item)}
-                      className="shrink-0 cursor-pointer text-[11px] font-semibold text-red-700 underline underline-offset-2"
+                      className="shrink-0 cursor-pointer text-[11px] font-semibold text-red-700 underline underline-offset-2 dark:text-red-400"
                     >
                       Error · Reintentar
                     </button>
@@ -762,7 +761,7 @@ export function ShoppingListView() {
                           [item.id]: true,
                         }));
                       }}
-                      className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 sm:min-h-8"
+                      className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-line bg-surface-recessed px-3 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-surface-hover sm:min-h-8"
                     >
                       + Nota / cant.
                     </button>
@@ -771,7 +770,7 @@ export function ShoppingListView() {
                     type="button"
                     aria-label={`Quitar ${item.name} de la lista`}
                     onClick={() => removeItem(item)}
-                    className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-100 sm:min-h-8"
+                    className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-line bg-surface-recessed px-3 py-1.5 text-xs font-medium text-ink-secondary transition hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:hover:border-red-900/70 dark:hover:bg-red-950/60 dark:hover:text-red-300 sm:min-h-8"
                   >
                     Quitar de la lista
                   </button>
@@ -785,7 +784,7 @@ export function ShoppingListView() {
               type="button"
               aria-label={`Quitar ${item.name} de la lista`}
               onClick={() => removeItem(item)}
-              className="flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-lg px-2.5 text-xs font-medium text-slate-500 transition hover:bg-red-50 hover:text-red-700 sm:min-h-8"
+              className="flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-lg px-2.5 text-xs font-medium text-ink-muted transition hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/60 dark:hover:text-red-300 sm:min-h-8"
             >
               Quitar
             </button>
@@ -805,8 +804,8 @@ export function ShoppingListView() {
               }
               className={`flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-sm font-bold transition sm:min-h-8 sm:min-w-8 ${
                 menuOpen
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                  ? "bg-control-primary text-control-primary-ink"
+                  : "text-ink-muted hover:bg-surface-hover hover:text-ink"
               }`}
             >
               ⋯
@@ -836,18 +835,18 @@ export function ShoppingListView() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-xs">
         <div>
-          <h1 className="text-lg font-bold text-slate-900">
+          <h1 className="text-lg font-bold text-ink">
             Lista de la compra
           </h1>
-          <p className="mt-0.5 text-xs tabular-nums text-slate-600">
+          <p className="mt-0.5 text-xs tabular-nums text-ink-secondary">
             {loading ? (
               "Cargando lista..."
             ) : checkedCount > 0 ? (
               <>
                 Pendiente:{" "}
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-ink">
                   {formatEuro(pendingTotal)}
                 </span>{" "}
                 · Total: {formatEuro(grandTotal)} · {checkedCount} de{" "}
@@ -856,7 +855,7 @@ export function ShoppingListView() {
             ) : (
               <>
                 Total estimado:{" "}
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-ink">
                   {formatEuro(grandTotal)}
                 </span>{" "}
                 · {items.length} producto{items.length === 1 ? "" : "s"}
@@ -864,7 +863,7 @@ export function ShoppingListView() {
             )}
           </p>
           {!loading && (hasAnyNotes || unpricedCount > 0 || lastSyncedAt) && (
-            <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">
+            <p className="mt-0.5 text-[11px] tabular-nums text-ink-muted">
               {[
                 hasAnyNotes ? "Estimado a 1 ud./producto" : null,
                 unpricedCount > 0
@@ -884,7 +883,7 @@ export function ShoppingListView() {
               type="button"
               disabled={refreshing}
               onClick={() => void refreshList("manual")}
-              className="min-h-11 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 sm:min-h-9"
+              className="min-h-11 cursor-pointer rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink-secondary transition hover:bg-surface-hover hover:text-ink disabled:opacity-50 sm:min-h-9"
             >
               {refreshing ? "Actualizando..." : "Actualizar"}
             </button>
@@ -912,13 +911,13 @@ export function ShoppingListView() {
       {error && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-200"
         >
           <span>{error}</span>
           <button
             type="button"
             onClick={() => void refreshList("initial")}
-            className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
+            className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100 dark:hover:bg-amber-900 sm:min-h-9"
           >
             Reintentar
           </button>
@@ -928,17 +927,17 @@ export function ShoppingListView() {
       {loading && (
         <div
           aria-hidden="true"
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+          className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs"
         >
-          <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-2.5">
-            <div className="h-5 w-24 animate-pulse rounded-full bg-slate-200" />
-            <div className="h-4 w-20 animate-pulse rounded bg-slate-200" />
+          <div className="flex items-center justify-between border-b border-line-hairline bg-surface-recessed px-4 py-2.5">
+            <div className="h-5 w-24 animate-pulse rounded-full bg-surface-muted" />
+            <div className="h-4 w-20 animate-pulse rounded bg-surface-muted" />
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-line-hairline">
             {Array.from({ length: 3 }).map((_, index) => (
               <div key={index} className="space-y-2 p-4">
-                <div className="h-4 w-2/3 animate-pulse rounded bg-slate-100" />
-                <div className="h-3 w-1/3 animate-pulse rounded bg-slate-100" />
+                <div className="h-4 w-2/3 animate-pulse rounded bg-surface-muted" />
+                <div className="h-3 w-1/3 animate-pulse rounded bg-surface-muted" />
               </div>
             ))}
           </div>
@@ -946,13 +945,13 @@ export function ShoppingListView() {
       )}
 
       {!loading && !error && items.length === 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-          <p className="text-sm text-slate-600">
+        <div className="rounded-2xl border border-line bg-surface p-8 text-center">
+          <p className="text-sm text-ink-secondary">
             Tu lista está vacía. Añade productos desde el Comparador.
           </p>
           <Link
             href="/comparador"
-            className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 sm:min-h-9"
+            className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-control-primary px-4 py-2 text-xs font-semibold text-control-primary-ink transition hover:bg-control-primary-hover sm:min-h-9"
           >
             Ir al Comparador
           </Link>
@@ -978,10 +977,10 @@ export function ShoppingListView() {
         return (
           <section
             key={market}
-            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+            className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs"
           >
             {isCollapsible ? (
-              <h2 className="border-b border-slate-100 bg-slate-50">
+              <h2 className="border-b border-line-hairline bg-surface-recessed">
                 <button
                   type="button"
                   aria-expanded={!isCollapsed}
@@ -992,37 +991,34 @@ export function ShoppingListView() {
                       [market]: !prev[market],
                     }))
                   }
-                  className="flex min-h-11 w-full cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-left transition hover:bg-slate-100/80 sm:min-h-0"
+                  className="flex min-h-11 w-full cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-left transition hover:bg-surface-hover/80 sm:min-h-0"
                 >
                   <span className="flex items-center gap-2">
                     <SupermarketMark supermarket={market} variant="heading" />
-                    <span className="text-[11px] font-medium tabular-nums text-slate-500">
+                    <span className="text-[11px] font-medium tabular-nums text-ink-muted">
                       ({groupItems.length})
                     </span>
                   </span>
-                  <span className="flex items-center gap-2 text-xs font-semibold tabular-nums text-slate-700">
+                  <span className="flex items-center gap-2 text-xs font-semibold tabular-nums text-ink-secondary">
                     <span>
                       {storeCheckedTotal > 0
                         ? `Pendiente: ${formatEuro(storePending)} · Total: ${formatEuro(storeTotal)}`
                         : `Subtotal: ${formatEuro(storeTotal)}`}
                     </span>
-                    <span
-                      aria-hidden="true"
-                      className="text-[11px] text-slate-500"
-                    >
+                    <span aria-hidden="true" className="text-[11px] text-ink-muted">
                       {isCollapsed ? "▸" : "▾"}
                     </span>
                   </span>
                 </button>
               </h2>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-hairline bg-surface-recessed px-4 py-2.5">
                 <SupermarketMark
                   supermarket={market}
                   variant="heading"
                   as="h2"
                 />
-                <span className="text-xs font-semibold tabular-nums text-slate-700">
+                <span className="text-xs font-semibold tabular-nums text-ink-secondary">
                   {storeCheckedTotal > 0
                     ? `Pendiente: ${formatEuro(storePending)} · Total: ${formatEuro(storeTotal)}`
                     : `Subtotal: ${formatEuro(storeTotal)}`}
@@ -1033,14 +1029,14 @@ export function ShoppingListView() {
             {!isCollapsed && (
               <div id={panelId}>
                 {pendingItems.length > 0 && (
-                  <ul className="divide-y divide-slate-100">
+                  <ul className="divide-y divide-line-hairline">
                     {pendingItems.map(renderItemRow)}
                   </ul>
                 )}
 
                 {checkedItems.length > 0 && (
                   <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 bg-slate-50/90 px-4 py-2 text-xs font-semibold text-slate-600">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-y border-line-hairline bg-surface-recessed/90 px-4 py-2 text-xs font-semibold text-ink-secondary">
                       <span>
                         {pendingItems.length === 0
                           ? `Todo en el carro (${checkedItems.length})`
@@ -1049,7 +1045,7 @@ export function ShoppingListView() {
                       {storeCount > 1 &&
                         renderClearControls(market, storeCheckedTotal, true)}
                     </div>
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-line-hairline">
                       {checkedItems.map(renderItemRow)}
                     </ul>
                   </div>
@@ -1061,45 +1057,23 @@ export function ShoppingListView() {
       })}
 
       {(pendingRemoval || actionError) && (
-        <div className="fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 space-y-2 sm:right-6 sm:bottom-6 sm:left-auto sm:w-full sm:max-w-md">
+        <ToastStack>
           {pendingRemoval && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-white shadow-xs"
-            >
-              <span className="truncate">
-                Quitado{" "}
-                <strong className="font-semibold">
-                  {pendingRemoval.item.name}
-                </strong>
-              </span>
-              <button
-                type="button"
-                onClick={undoRemove}
-                className="min-h-9 shrink-0 cursor-pointer rounded-lg bg-white/15 px-3 py-1.5 font-semibold text-white transition hover:bg-white/25"
-              >
-                Deshacer
-              </button>
-            </div>
+            <UndoToast onUndo={undoRemove}>
+              Quitado{" "}
+              <strong className="font-semibold">
+                {pendingRemoval.item.name}
+              </strong>
+            </UndoToast>
           )}
 
           {actionError && (
-            <div
-              role="alert"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 shadow-xs"
-            >
-              <span>{actionError}</span>
-              <button
-                type="button"
-                onClick={() => setActionError(null)}
-                className="min-h-9 shrink-0 cursor-pointer rounded-lg px-2 py-1 font-semibold underline underline-offset-2"
-              >
-                Cerrar
-              </button>
-            </div>
+            <ErrorToast
+              message={actionError}
+              onDismiss={() => setActionError(null)}
+            />
           )}
-        </div>
+        </ToastStack>
       )}
     </div>
   );

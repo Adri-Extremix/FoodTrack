@@ -1,35 +1,178 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  color-scheme: light;
+
+  /* Surfaces — Warm Paper */
+  --canvas: #f7f6f2;
+  --surface: #ffffff;
+  --surface-recessed: #f3f1eb;
+  --surface-muted: #ece9e1;
+  --surface-hover: #e7e3d9;
+  --packshot-stage: #ffffff;
+  --backdrop: rgb(28 25 23 / 0.25);
+
+  /* Lines (borders & dividers) */
+  --line: #e6e2da;
+  --line-hairline: #efece6;
+  --line-strong: #d1cbc0;
+  --line-focus: #1c1917;
+
+  /* Inks */
+  --ink: #1c1917;
+  --ink-secondary: #57534e;
+  --ink-muted: #6b655e;
+  --ink-faint: #6b655e;
+
+  /* Primary & Card Controls */
+  --control-primary: #1c1917;
+  --control-primary-hover: #292524;
+  --control-primary-ink: #ffffff;
+  --control-primary-badge: rgb(255 255 255 / 0.2);
+
+  --control-card: #1c1917;
+  --control-card-hover: #292524;
+  --control-card-border: transparent;
+  --control-card-ink: #ffffff;
+
+  /* Brand Accent (Terracotta Clay) */
   --accent: #b84a27;
+  --accent-hover: #9a3b1e;
   --accent-deep: #9a3b1e;
+  --accent-deep-hover: #b84a27;
   --accent-soft: #fdf2ee;
+  --accent-soft-hover: #fae4dc;
   --accent-border: #f3cfc3;
+
+  /* Floating Toasts */
+  --toast: #1c1917;
+  --toast-border: #292524;
+  --toast-ink: #f7f6f2;
+  --toast-action: rgb(255 255 255 / 0.14);
+  --toast-action-hover: rgb(255 255 255 / 0.24);
+  --toast-action-ink: #ffffff;
+
+  /* Legacy aliases */
+  --background: var(--canvas);
+  --foreground: var(--ink);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Surfaces — Kitchen Charcoal (warm stone/cast-iron, zero navy blue) */
+  --canvas: #12100e;
+  --surface: #1e1b18;
+  --surface-recessed: #171412;
+  --surface-muted: #292521;
+  --surface-hover: #332e29;
+  --packshot-stage: #e4dfd6;
+  --backdrop: rgb(12 10 9 / 0.65);
+
+  /* Lines (borders & dividers) */
+  --line: #302a25;
+  --line-hairline: #28231f;
+  --line-strong: #453e37;
+  --line-focus: #a8a096;
+
+  /* Inks */
+  --ink: #f4f1ec;
+  --ink-secondary: #c2bab0;
+  --ink-muted: #9a9288;
+  --ink-faint: #928a80;
+
+  /* Primary & Card Controls */
+  --control-primary: #e7e1d8;
+  --control-primary-hover: #f4f1ec;
+  --control-primary-ink: #141210;
+  --control-primary-badge: rgb(20 18 16 / 0.14);
+
+  --control-card: #2b2622;
+  --control-card-hover: #b84a27;
+  --control-card-border: #4a423b;
+  --control-card-ink: #f4f1ec;
+
+  /* Brand Accent (Terracotta Clay) */
+  --accent: #b84a27;
+  --accent-hover: #9a3b1e;
+  --accent-deep: #f2926e;
+  --accent-deep-hover: #f7ad90;
+  --accent-soft: #2c1b15;
+  --accent-soft-hover: #3a231b;
+  --accent-border: #7c3822;
+
+  /* Floating Toasts */
+  --toast: #2a2521;
+  --toast-border: #524942;
+  --toast-ink: #f4f1ec;
+  --toast-action: #3d241b;
+  --toast-action-hover: #4f2f23;
+  --toast-action-ink: #f2926e;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-recessed: var(--surface-recessed);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-hover: var(--surface-hover);
+  --color-packshot-stage: var(--packshot-stage);
+  --color-backdrop: var(--backdrop);
+
+  --color-line: var(--line);
+  --color-line-hairline: var(--line-hairline);
+  --color-line-strong: var(--line-strong);
+  --color-line-focus: var(--line-focus);
+
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+
+  --color-control-primary: var(--control-primary);
+  --color-control-primary-hover: var(--control-primary-hover);
+  --color-control-primary-ink: var(--control-primary-ink);
+  --color-control-primary-badge: var(--control-primary-badge);
+
+  --color-control-card: var(--control-card);
+  --color-control-card-hover: var(--control-card-hover);
+  --color-control-card-border: var(--control-card-border);
+  --color-control-card-ink: var(--control-card-ink);
+
   --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
   --color-accent-deep: var(--accent-deep);
+  --color-accent-deep-hover: var(--accent-deep-hover);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-hover: var(--accent-soft-hover);
   --color-accent-border: var(--accent-border);
+
+  --color-toast: var(--toast);
+  --color-toast-border: var(--toast-border);
+  --color-toast-ink: var(--toast-ink);
+  --color-toast-action: var(--toast-action);
+  --color-toast-action-hover: var(--toast-action-hover);
+  --color-toast-action-ink: var(--toast-action-ink);
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--canvas);
+  color: var(--ink);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
   caret-color: var(--accent);
 }
 
 ::selection {
   background: var(--accent-border);
-  color: var(--foreground);
+  color: var(--ink);
 }
 
 a:focus-visible,
