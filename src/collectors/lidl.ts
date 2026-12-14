@@ -4,6 +4,7 @@ import {
   createCollectorHttpClient,
   sleep,
 } from "./http";
+import { translateLidlCategory } from "./lidl-categories";
 import type { CollectedProduct, SupermarketCollector } from "./types";
 
 export interface LidlSearchItemRaw {
@@ -132,6 +133,9 @@ function mapLidlGridItem(item: LidlSearchItemRaw): CollectedProduct | null {
   const normalizedUnit =
     parsePackaging(packagingText) ?? parsePackaging(name);
 
+  const providerCategoryHint =
+    item.keyfacts?.wonCategoryPrimary ?? item.category ?? null;
+
   return {
     supermarket: "lidl",
     externalId,
@@ -142,9 +146,8 @@ function mapLidlGridItem(item: LidlSearchItemRaw): CollectedProduct | null {
     packagingText,
     unitQuantity: normalizedUnit?.unitQuantity ?? null,
     unitType: normalizedUnit?.unitType ?? null,
-    providerCategoryExternalId: null,
-    providerCategoryHint:
-      item.keyfacts?.wonCategoryPrimary ?? item.category ?? null,
+    canonicalCategorySlug: translateLidlCategory(providerCategoryHint),
+    providerCategoryHint,
     regularPrice: hasDiscount ? oldPrice : currentPrice,
     promoPrice: hasDiscount ? currentPrice : null,
     promoValidFrom,

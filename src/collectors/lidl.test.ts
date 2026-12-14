@@ -72,6 +72,7 @@ describe("parseLidlSearchItems", () => {
       packagingText: "1 kg",
       unitQuantity: 1,
       unitType: "kg",
+      canonicalCategorySlug: "verdura",
       providerCategoryHint:
         "Mundos de necesidad/Comida y cerca de la comida/Frutas y hortalizas/Verduras",
       regularPrice: 1.99,

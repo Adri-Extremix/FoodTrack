@@ -58,12 +58,5 @@ export function resolveCollectors(
     }
   }
 
-  const collectors = selectedKeys.map((key) => COLLECTOR_FACTORIES.get(key)!());
-
-  // Always run canonical category providers first so the category tree exists before rule-based collectors run
-  return collectors.sort(
-    (a, b) =>
-      Number(Boolean(b.providesCanonicalCategories)) -
-      Number(Boolean(a.providesCanonicalCategories)),
-  );
+  return selectedKeys.map((key) => COLLECTOR_FACTORIES.get(key)!());
 }

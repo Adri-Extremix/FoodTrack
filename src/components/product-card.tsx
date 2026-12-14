@@ -183,8 +183,17 @@ export function ProductCard({
               }`}
             >
               <div className="border-b border-slate-100 px-2.5 py-1.5">
-                <p className="truncate text-[11px] font-medium text-slate-600">
-                  {product.categoryName}
+                <p
+                  className="truncate text-[11px] font-medium text-slate-600"
+                  title={
+                    product.parentCategoryName
+                      ? `${product.parentCategoryName} · ${product.categoryName}`
+                      : product.categoryName
+                  }
+                >
+                  {product.parentCategoryName
+                    ? `${product.parentCategoryName} · ${product.categoryName}`
+                    : product.categoryName}
                 </p>
                 {product.categorySource === "manual" && (
                   <span className="mt-0.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">

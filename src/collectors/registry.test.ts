@@ -10,15 +10,14 @@ describe("collector registry", () => {
     expect(getRegisteredSupermarkets()).toEqual(["mercadona", "lidl"]);
   });
 
-  it("returns all collectors with canonical category providers first when no args are passed", () => {
+  it("returns all collectors in registered order when no args are passed", () => {
     const collectors = resolveCollectors([]);
     expect(collectors.map((c) => c.supermarket)).toEqual(["mercadona", "lidl"]);
-    expect(collectors[0].providesCanonicalCategories).toBe(true);
   });
 
-  it("orders canonical category providers first regardless of requested order and deduplicates", () => {
+  it("preserves requested order and deduplicates", () => {
     const collectors = resolveCollectors(["LIDL", "mercadona", "lidl"]);
-    expect(collectors.map((c) => c.supermarket)).toEqual(["mercadona", "lidl"]);
+    expect(collectors.map((c) => c.supermarket)).toEqual(["lidl", "mercadona"]);
   });
 
   it("resolves a single requested supermarket", () => {

@@ -6,7 +6,7 @@ import {
 } from "./mercadona";
 
 describe("Mercadona parser", () => {
-  it("extracts parent and child categories from the root response", () => {
+  it("extracts leaf categories from the root response", () => {
     const categories = parseMercadonaCategoriesResponse({
       results: [
         {
@@ -22,21 +22,13 @@ describe("Mercadona parser", () => {
 
     expect(categories).toEqual([
       {
-        externalId: 12,
-        name: "Aceite, especias y salsas",
-        slug: "aceite-especias-y-salsas",
-        parentExternalId: null,
-      },
-      {
         externalId: 112,
         name: "Aceite, vinagre y sal",
-        slug: "aceite-vinagre-y-sal",
         parentExternalId: 12,
       },
       {
         externalId: 115,
         name: "Especias",
-        slug: "especias",
         parentExternalId: 12,
       },
     ]);
@@ -79,7 +71,8 @@ describe("Mercadona parser", () => {
       packagingText: "Garrafa 5 l",
       unitQuantity: 5,
       unitType: "l",
-      providerCategoryExternalId: 112,
+      canonicalCategorySlug: "aceite-vinagre-y-sal",
+      providerCategoryHint: "Aceite, vinagre y sal",
       regularPrice: 16.75,
       promoPrice: 16.25,
       isAvailable: true,
@@ -120,7 +113,7 @@ describe("MercadonaCollector", () => {
     vi.unstubAllGlobals();
   });
 
-  it("retries transient 429 responses via the shared HTTP client and marks canonical categories", async () => {
+  it("retries transient 429 responses via the shared HTTP client and translates categories canonically", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(new Response("", { status: 429 }))
@@ -167,13 +160,14 @@ describe("MercadonaCollector", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const collector = new MercadonaCollector("mad1", 1, 0, 2);
-    expect(collector.providesCanonicalCategories).toBe(true);
 
     const result = await collector.collect();
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(result.categories).toHaveLength(2);
     expect(result.products).toHaveLength(1);
     expect(result.products[0].externalId).toBe("4241");
+    expect(result.products[0].canonicalCategorySlug).toBe(
+      "aceite-vinagre-y-sal",
+    );
   });
 });

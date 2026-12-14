@@ -1,14 +1,17 @@
-import { normalizeMercadonaUnit, slugify } from "@/domain/units";
+import { normalizeMercadonaUnit } from "@/domain/units";
 import {
   type CollectorHttpClient,
   createCollectorHttpClient,
   sleep,
 } from "./http";
-import type {
-  CollectedCategory,
-  CollectedProduct,
-  SupermarketCollector,
-} from "./types";
+import { translateMercadonaCategory } from "./mercadona-categories";
+import type { CollectedProduct, SupermarketCollector } from "./types";
+
+export interface MercadonaLeafCategory {
+  externalId: number;
+  name: string;
+  parentExternalId: number;
+}
 
 interface MercadonaRootCategory {
   id: number;
@@ -72,35 +75,14 @@ function parsePriceString(value: string | null | undefined): number | null {
 
 export function parseMercadonaCategoriesResponse(
   payload: MercadonaCategoriesResponse,
-): CollectedCategory[] {
-  const result: CollectedCategory[] = [];
-  // Reserve "otros" for the FoodTrack fallback category
-  const seenSlugs = new Set<string>(["otros"]);
-
-  const makeUniqueSlug = (name: string, id: number): string => {
-    const base = slugify(name) || `cat-${id}`;
-    if (!seenSlugs.has(base)) {
-      seenSlugs.add(base);
-      return base;
-    }
-    const withId = `${base}-${id}`;
-    seenSlugs.add(withId);
-    return withId;
-  };
+): MercadonaLeafCategory[] {
+  const result: MercadonaLeafCategory[] = [];
 
   for (const root of payload.results ?? []) {
-    result.push({
-      externalId: root.id,
-      name: root.name.trim(),
-      slug: makeUniqueSlug(root.name, root.id),
-      parentExternalId: null,
-    });
-
     for (const child of root.categories ?? []) {
       result.push({
         externalId: child.id,
         name: child.name.trim(),
-        slug: makeUniqueSlug(child.name, child.id),
         parentExternalId: root.id,
       });
     }
@@ -151,7 +133,8 @@ export function parseMercadonaCategoryDetail(
         packagingText: packagingParts.length > 0 ? packagingParts.join(" ") : null,
         unitQuantity: normalizedUnit?.unitQuantity ?? null,
         unitType: normalizedUnit?.unitType ?? null,
-        providerCategoryExternalId: categoryExternalId,
+        canonicalCategorySlug: translateMercadonaCategory(categoryExternalId),
+        providerCategoryHint: detail.name.trim() || null,
         regularPrice: isDiscounted ? previousPrice : currentPrice,
         promoPrice: isDiscounted ? currentPrice : null,
         promoValidFrom: null,
@@ -166,7 +149,6 @@ export function parseMercadonaCategoryDetail(
 
 export class MercadonaCollector implements SupermarketCollector {
   readonly supermarket = "mercadona" as const;
-  readonly providesCanonicalCategories = true;
   private readonly http: CollectorHttpClient;
 
   constructor(
@@ -190,9 +172,7 @@ export class MercadonaCollector implements SupermarketCollector {
     const rootUrl = `https://tienda.mercadona.es/api/categories/?lang=es&wh=${encodeURIComponent(this.warehouse)}`;
     const rootPayload =
       await this.http.fetchJson<MercadonaCategoriesResponse>(rootUrl);
-    const categories = parseMercadonaCategoriesResponse(rootPayload);
-
-    const leafCategories = categories.filter((c) => c.parentExternalId !== null);
+    const leafCategories = parseMercadonaCategoriesResponse(rootPayload);
     const byExternalId = new Map<string, CollectedProduct>();
 
     for (let i = 0; i < leafCategories.length; i += this.concurrency) {
@@ -222,7 +202,6 @@ export class MercadonaCollector implements SupermarketCollector {
     }
 
     return {
-      categories,
       products: Array.from(byExternalId.values()),
     };
   }

@@ -133,6 +133,7 @@ export async function GET(request: Request) {
                 name: row.name,
                 brand: row.brand,
                 categoryName: row.categoryName,
+                categorySlug: row.categorySlug,
                 parentCategoryName: row.parentCategoryName,
               },
               query,

@@ -251,7 +251,13 @@ export function CategoryCombobox({
         const found = allOptions.find((opt) => opt.id === recentId);
         if (found) {
           recentIdSet.add(recentId);
-          recentMatches.push({ ...found, group: "Recientes" });
+          const recentLabel =
+            found.group &&
+            found.group !== "Otras categorías" &&
+            !found.label.startsWith("Todo en ")
+              ? `${found.group} · ${found.label}`
+              : found.label;
+          recentMatches.push({ ...found, label: recentLabel, group: "Recientes" });
         }
       }
       if (recentMatches.length === 0) return allOptions;
@@ -280,7 +286,14 @@ export function CategoryCombobox({
   const selectedLabel = useMemo(() => {
     if (value === null) return placeholder;
     const exact = categories.find((cat) => cat.id === value);
-    return exact ? exact.name : placeholder;
+    if (!exact) return placeholder;
+    if (exact.parentId !== null) {
+      const parent = categories.find((cat) => cat.id === exact.parentId);
+      if (parent) {
+        return `${parent.name} · ${exact.name}`;
+      }
+    }
+    return exact.name;
   }, [categories, value, placeholder]);
 
   function closeAndRestoreFocus() {

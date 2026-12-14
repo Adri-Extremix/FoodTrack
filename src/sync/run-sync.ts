@@ -1,5 +1,5 @@
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
-import type { CollectedCategory, SupermarketCollector } from "@/collectors/types";
+import type { SupermarketCollector } from "@/collectors/types";
 import type { Database } from "@/db";
 import {
   categories,
@@ -14,6 +14,10 @@ import {
   LIDL_INITIAL_TTL_DAYS,
   resolveUnseenLidlProduct,
 } from "@/domain/lidl-availability";
+import {
+  CANONICAL_LEAF_CATEGORIES,
+  CANONICAL_ROOT_CATEGORIES,
+} from "@/domain/taxonomy";
 import type { CategorySource } from "@/domain/types";
 
 const BATCH_SIZE = 250;
@@ -61,94 +65,81 @@ function toFixedQuantity(value: number | null): string | null {
   return value === null ? null : value.toFixed(4);
 }
 
-async function ensureOtrosCategory(db: Database): Promise<number> {
-  await db
-    .insert(categories)
-    .values({
-      slug: "otros",
-      name: "Otros",
-      externalMercadonaId: null,
-      parentId: null,
-    })
-    .onConflictDoNothing({ target: categories.slug });
-
-  const [row] = await db
-    .select({ id: categories.id })
-    .from(categories)
-    .where(eq(categories.slug, "otros"))
-    .limit(1);
-
-  if (!row) {
-    throw new Error("Failed to resolve fallback 'otros' category");
-  }
-
-  return row.id;
-}
-
-async function syncProviderCategories(
+export async function ensureCanonicalCategories(
   db: Database,
-  collected: CollectedCategory[],
-): Promise<void> {
-  const roots = collected.filter((c) => c.parentExternalId === null);
-  const children = collected.filter((c) => c.parentExternalId !== null);
-
-  for (const batch of chunk(roots, BATCH_SIZE)) {
+): Promise<Map<string, number>> {
+  for (const batch of chunk([...CANONICAL_ROOT_CATEGORIES], BATCH_SIZE)) {
     await db
       .insert(categories)
       .values(
         batch.map((root) => ({
           slug: root.slug,
           name: root.name,
-          externalMercadonaId: root.externalId,
+          externalMercadonaId: null,
           parentId: null,
         })),
       )
       .onConflictDoUpdate({
-        target: categories.externalMercadonaId,
+        target: categories.slug,
         set: {
           name: sql`excluded.name`,
-          slug: sql`excluded.slug`,
+          parentId: null,
+          externalMercadonaId: null,
         },
       });
   }
 
-  const allRows = await db
-    .select({
-      id: categories.id,
-      externalMercadonaId: categories.externalMercadonaId,
-    })
-    .from(categories);
+  const rootRows = await db
+    .select({ id: categories.id, slug: categories.slug })
+    .from(categories)
+    .where(
+      inArray(
+        categories.slug,
+        CANONICAL_ROOT_CATEGORIES.map((r) => r.slug),
+      ),
+    );
 
-  const externalToId = new Map<number, number>();
-  for (const row of allRows) {
-    if (row.externalMercadonaId !== null) {
-      externalToId.set(row.externalMercadonaId, row.id);
-    }
+  const slugToId = new Map<string, number>();
+  for (const row of rootRows) {
+    slugToId.set(row.slug, row.id);
   }
 
-  for (const batch of chunk(children, BATCH_SIZE)) {
+  for (const batch of chunk([...CANONICAL_LEAF_CATEGORIES], BATCH_SIZE)) {
     await db
       .insert(categories)
       .values(
-        batch.map((child) => ({
-          slug: child.slug,
-          name: child.name,
-          externalMercadonaId: child.externalId,
-          parentId:
-            child.parentExternalId !== null
-              ? (externalToId.get(child.parentExternalId) ?? null)
-              : null,
+        batch.map((leaf) => ({
+          slug: leaf.slug,
+          name: leaf.name,
+          externalMercadonaId: null,
+          parentId: slugToId.get(leaf.parentSlug) ?? null,
         })),
       )
       .onConflictDoUpdate({
-        target: categories.externalMercadonaId,
+        target: categories.slug,
         set: {
           name: sql`excluded.name`,
-          slug: sql`excluded.slug`,
           parentId: sql`excluded.parent_id`,
+          externalMercadonaId: null,
         },
       });
   }
+
+  const leafRows = await db
+    .select({ id: categories.id, slug: categories.slug })
+    .from(categories)
+    .where(
+      inArray(
+        categories.slug,
+        CANONICAL_LEAF_CATEGORIES.map((l) => l.slug),
+      ),
+    );
+
+  for (const row of leafRows) {
+    slugToId.set(row.slug, row.id);
+  }
+
+  return slugToId;
 }
 
 export async function syncSupermarket(
@@ -168,29 +159,13 @@ export async function syncSupermarket(
   let itemsUpdated = 0;
 
   try {
-    const otrosCategoryId = await ensureOtrosCategory(db);
+    const slugToId = await ensureCanonicalCategories(db);
+    const otrosCategoryId = slugToId.get("otros");
+    if (!otrosCategoryId) {
+      throw new Error("Failed to resolve fallback 'otros' category");
+    }
+
     const collected = await collector.collect();
-
-    if (collected.categories && collected.categories.length > 0) {
-      await syncProviderCategories(db, collected.categories);
-    }
-
-    const allCategories = await db
-      .select({
-        id: categories.id,
-        slug: categories.slug,
-        externalMercadonaId: categories.externalMercadonaId,
-      })
-      .from(categories);
-
-    const slugToId = new Map<string, number>();
-    const externalToId = new Map<number, number>();
-    for (const cat of allCategories) {
-      slugToId.set(cat.slug, cat.id);
-      if (cat.externalMercadonaId !== null) {
-        externalToId.set(cat.externalMercadonaId, cat.id);
-      }
-    }
     const availableSlugs = new Set(slugToId.keys());
 
     // Preload existing products and current prices for this supermarket in one query
@@ -246,10 +221,10 @@ export async function syncSupermarket(
         let resolvedCategorySource: CategorySource = "rules";
 
         if (
-          item.providerCategoryExternalId !== null &&
-          externalToId.has(item.providerCategoryExternalId)
+          item.canonicalCategorySlug &&
+          slugToId.has(item.canonicalCategorySlug)
         ) {
-          resolvedCategoryId = externalToId.get(item.providerCategoryExternalId)!;
+          resolvedCategoryId = slugToId.get(item.canonicalCategorySlug)!;
           resolvedCategorySource = "provider";
         } else {
           const matchedSlug = classifyProductByRules(

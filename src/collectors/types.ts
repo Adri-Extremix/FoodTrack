@@ -1,11 +1,5 @@
+import type { CanonicalCategorySlug } from "@/domain/taxonomy";
 import type { Supermarket, UnitType } from "@/domain/types";
-
-export interface CollectedCategory {
-  externalId: number;
-  name: string;
-  slug: string;
-  parentExternalId: number | null;
-}
 
 export interface CollectedProduct {
   supermarket: Supermarket;
@@ -17,7 +11,7 @@ export interface CollectedProduct {
   packagingText: string | null;
   unitQuantity: number | null;
   unitType: UnitType | null;
-  providerCategoryExternalId: number | null;
+  canonicalCategorySlug?: CanonicalCategorySlug | null;
   providerCategoryHint?: string | null;
   regularPrice: number | null;
   promoPrice: number | null;
@@ -28,9 +22,7 @@ export interface CollectedProduct {
 
 export interface SupermarketCollector {
   readonly supermarket: Supermarket;
-  readonly providesCanonicalCategories?: boolean;
   collect(): Promise<{
-    categories?: CollectedCategory[];
     products: CollectedProduct[];
   }>;
 }
