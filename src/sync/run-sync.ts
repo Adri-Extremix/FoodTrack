@@ -1,4 +1,4 @@
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import type { CollectedCategory, SupermarketCollector } from "@/collectors/types";
 import type { Database } from "@/db";
 import {
@@ -9,6 +9,11 @@ import {
   syncRuns,
 } from "@/db/schema";
 import { classifyProductByRules } from "@/domain/category-rules";
+import {
+  computeNextLidlTtlOnSeen,
+  LIDL_INITIAL_TTL_DAYS,
+  resolveUnseenLidlProduct,
+} from "@/domain/lidl-availability";
 import type { CategorySource } from "@/domain/types";
 
 const BATCH_SIZE = 250;
@@ -193,6 +198,10 @@ export async function syncSupermarket(
       .select({
         id: products.id,
         externalId: products.externalId,
+        isAvailable: products.isAvailable,
+        lastSeenAt: products.lastSeenAt,
+        ttlDays: products.ttlDays,
+        purchaseCount: products.purchaseCount,
         regularPrice: productPrices.regularPrice,
         promoPrice: productPrices.promoPrice,
       })
@@ -202,11 +211,23 @@ export async function syncSupermarket(
 
     const existingByExternalId = new Map<
       string,
-      { id: string; regularPrice: string | null; promoPrice: string | null }
+      {
+        id: string;
+        isAvailable: boolean;
+        lastSeenAt: Date;
+        ttlDays: number;
+        purchaseCount: number;
+        regularPrice: string | null;
+        promoPrice: string | null;
+      }
     >();
     for (const row of existingRows) {
       existingByExternalId.set(row.externalId, {
         id: row.id,
+        isAvailable: row.isAvailable,
+        lastSeenAt: row.lastSeenAt,
+        ttlDays: row.ttlDays,
+        purchaseCount: row.purchaseCount,
         regularPrice: row.regularPrice,
         promoPrice: row.promoPrice,
       });
@@ -239,6 +260,12 @@ export async function syncSupermarket(
           resolvedCategorySource = "rules";
         }
 
+        const existing = existingByExternalId.get(item.externalId);
+        const nextTtlDays =
+          collector.supermarket === "lidl"
+            ? computeNextLidlTtlOnSeen(existing, now)
+            : (existing?.ttlDays ?? LIDL_INITIAL_TTL_DAYS);
+
         return {
           supermarket: item.supermarket,
           externalId: item.externalId,
@@ -253,6 +280,7 @@ export async function syncSupermarket(
           categorySource: resolvedCategorySource,
           isAvailable: item.isAvailable ?? true,
           lastSeenAt: now,
+          ttlDays: nextTtlDays,
         };
       });
 
@@ -274,6 +302,7 @@ export async function syncSupermarket(
             categorySource: sql`CASE WHEN ${products.categorySource} = 'manual' THEN ${products.categorySource} ELSE excluded.category_source END`,
             isAvailable: sql`excluded.is_available`,
             lastSeenAt: sql`excluded.last_seen_at`,
+            ttlDays: sql`excluded.ttl_days`,
           },
         })
         .returning({ id: products.id, externalId: products.externalId });
@@ -362,18 +391,62 @@ export async function syncSupermarket(
       }
     }
 
-    // Mark products from this supermarket that were not seen in this run as unavailable
+    // Handle products from this supermarket that were not seen in this run
     if (dedupedProducts.length > 0) {
-      await db
-        .update(products)
-        .set({ isAvailable: false })
-        .where(
-          and(
-            eq(products.supermarket, collector.supermarket),
-            eq(products.isAvailable, true),
-            lt(products.lastSeenAt, now),
-          ),
+      if (collector.supermarket === "lidl") {
+        const seenExternalIds = new Set(
+          dedupedProducts.map((item) => item.externalId),
         );
+        const estimatedProductIds: string[] = [];
+        const expiredIdsByNextTtl = new Map<number, string[]>();
+
+        for (const row of existingRows) {
+          if (!row.isAvailable || seenExternalIds.has(row.externalId)) {
+            continue;
+          }
+
+          const resolution = resolveUnseenLidlProduct(row, now);
+          if (resolution.keepAvailable) {
+            estimatedProductIds.push(row.id);
+          } else {
+            const bucket = expiredIdsByNextTtl.get(resolution.nextTtlDays) ?? [];
+            bucket.push(row.id);
+            expiredIdsByNextTtl.set(resolution.nextTtlDays, bucket);
+          }
+        }
+
+        const allUnseenIds = [
+          ...estimatedProductIds,
+          ...Array.from(expiredIdsByNextTtl.values()).flat(),
+        ];
+
+        for (const batch of chunk(allUnseenIds, BATCH_SIZE)) {
+          await db
+            .update(productPrices)
+            .set({ isEstimated: true })
+            .where(inArray(productPrices.productId, batch));
+        }
+
+        for (const [nextTtlDays, ids] of expiredIdsByNextTtl) {
+          for (const batch of chunk(ids, BATCH_SIZE)) {
+            await db
+              .update(products)
+              .set({ isAvailable: false, ttlDays: nextTtlDays })
+              .where(inArray(products.id, batch));
+          }
+        }
+      } else {
+        await db
+          .update(products)
+          .set({ isAvailable: false })
+          .where(
+            and(
+              eq(products.supermarket, collector.supermarket),
+              eq(products.isAvailable, true),
+              lt(products.lastSeenAt, now),
+            ),
+          );
+      }
     }
 
     await db

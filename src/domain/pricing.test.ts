@@ -57,6 +57,24 @@ describe("getEffectivePrice", () => {
     });
   });
 
+  it("falls back to regularPrice as estimated when snapshot is already marked estimated even if promo has no end date", () => {
+    const snapshot: PriceSnapshot = {
+      regularPrice: 1.99,
+      promoPrice: 1.39,
+      promoValidFrom: null,
+      promoValidUntil: null,
+      isEstimated: true,
+    };
+
+    const result = getEffectivePrice(snapshot, new Date("2026-12-15T10:00:00Z"));
+
+    expect(result).toEqual({
+      price: 1.99,
+      isPromo: false,
+      isEstimated: true,
+    });
+  });
+
   it("returns null when a single-price promo expires without a fallback regularPrice", () => {
     const snapshot: PriceSnapshot = {
       regularPrice: null,

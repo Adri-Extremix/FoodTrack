@@ -20,7 +20,11 @@ export function getEffectivePrice(
   snapshot: PriceSnapshot,
   now: Date = new Date(),
 ): EffectivePrice | null {
-  if (isPromoActive(snapshot, now) && snapshot.promoPrice !== null) {
+  if (
+    !snapshot.isEstimated &&
+    isPromoActive(snapshot, now) &&
+    snapshot.promoPrice !== null
+  ) {
     return {
       price: snapshot.promoPrice,
       isPromo: true,

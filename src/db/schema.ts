@@ -79,6 +79,7 @@ export const products = pgTable(
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ttlDays: integer("ttl_days").notNull().default(30),
   },
   (table) => [
     uniqueIndex("products_supermarket_external_id_uidx").on(
