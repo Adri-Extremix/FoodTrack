@@ -2,8 +2,26 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { MAX_COMPARE_PRODUCTS } from "@/domain/comparison";
 import { CategoryCombobox } from "./category-combobox";
+import { CompareModal } from "./compare-modal";
+import {
+  getServerCompareSelectionSnapshot,
+  readCompareSelection,
+  subscribeCompareSelection,
+  toCompareSelectionItem,
+  toggleCompareItem,
+  writeCompareSelection,
+} from "./compare-selection";
+import { CompareTray } from "./compare-tray";
 import { ComparatorLaunchpad } from "./comparator-launchpad";
 import type { CategoryOption, ProductListItem } from "./formatters";
 import {
@@ -116,6 +134,18 @@ export function ComparatorView() {
   const [pendingRemoval, setPendingRemoval] =
     useState<PendingListRemoval | null>(null);
   const [recentMove, setRecentMove] = useState<RecentCategoryMove | null>(null);
+  const compareItems = useSyncExternalStore(
+    subscribeCompareSelection,
+    readCompareSelection,
+    getServerCompareSelectionSnapshot,
+  );
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [listStateOverrides, setListStateOverrides] = useState<
+    Record<
+      string,
+      { inShoppingList: boolean; shoppingListItemId: string | null }
+    >
+  >({});
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const loadMoreControllerRef = useRef<AbortController | null>(null);
@@ -203,6 +233,7 @@ export function ComparatorView() {
 
   // Desktop keyboard shortcut: "/" focuses search input
   useEffect(() => {
+    if (compareOpen) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
         return;
@@ -222,7 +253,7 @@ export function ComparatorView() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [compareOpen]);
 
   useEffect(() => {
     const trimmed = queryInput.trim();
@@ -502,6 +533,17 @@ export function ComparatorView() {
                   .filter((item) => !isListItemPendingDelete(item.id))
                   .map((item) => [item.productId, item.id]),
               );
+              const nextOverrides: Record<
+                string,
+                { inShoppingList: boolean; shoppingListItemId: string | null }
+              > = {};
+              for (const [prodId, listId] of byProduct.entries()) {
+                nextOverrides[prodId] = {
+                  inShoppingList: true,
+                  shoppingListItemId: listId,
+                };
+              }
+              setListStateOverrides(nextOverrides);
               updateAllProductLists((prev) =>
                 prev.map((prod) => {
                   const listId = byProduct.get(prod.id) ?? null;
@@ -615,6 +657,13 @@ export function ComparatorView() {
       notifyShoppingListChanged();
     } catch (err) {
       clearPendingListDelete(target.shoppingListItemId, target.productId);
+      setListStateOverrides((prev) => ({
+        ...prev,
+        [target.productId]: {
+          inShoppingList: true,
+          shoppingListItemId: target.shoppingListItemId,
+        },
+      }));
       updateAllProductLists((prev) =>
         prev.map((item) =>
           item.id === target.productId
@@ -647,6 +696,13 @@ export function ComparatorView() {
 
       const itemId = product.shoppingListItemId;
       markPendingListDelete(itemId, product.id);
+      setListStateOverrides((prev) => ({
+        ...prev,
+        [product.id]: {
+          inShoppingList: false,
+          shoppingListItemId: null,
+        },
+      }));
       updateAllProductLists((prev) =>
         prev.map((item) =>
           item.id === product.id
@@ -686,13 +742,21 @@ export function ComparatorView() {
       throw new Error("No se pudo añadir a la lista. Inténtalo de nuevo.");
     }
     const data = (await res.json()) as { item?: { id: string } };
+    const nextItemId = data.item?.id ?? null;
+    setListStateOverrides((prev) => ({
+      ...prev,
+      [product.id]: {
+        inShoppingList: true,
+        shoppingListItemId: nextItemId,
+      },
+    }));
     updateAllProductLists((prev) =>
       prev.map((item) =>
         item.id === product.id
           ? {
               ...item,
               inShoppingList: true,
-              shoppingListItemId: data.item?.id ?? null,
+              shoppingListItemId: nextItemId,
             }
           : item,
       ),
@@ -708,6 +772,13 @@ export function ComparatorView() {
     clearPendingListDelete(active.shoppingListItemId, active.productId);
     pendingRemovalRef.current = null;
     setPendingRemoval(null);
+    setListStateOverrides((prev) => ({
+      ...prev,
+      [active.productId]: {
+        inShoppingList: true,
+        shoppingListItemId: active.shoppingListItemId,
+      },
+    }));
     updateAllProductLists((prev) =>
       prev.map((item) =>
         item.id === active.productId
@@ -843,6 +914,50 @@ export function ComparatorView() {
     });
   }
 
+  const compareIdSet = useMemo(
+    () => new Set(compareItems.map((item) => item.id)),
+    [compareItems],
+  );
+  const compareIsFull = compareItems.length >= MAX_COMPARE_PRODUCTS;
+
+  const handleToggleCompare = useCallback(
+    (product: ProductListItem) => {
+      setActionError(null);
+      const result = toggleCompareItem(
+        compareItems,
+        toCompareSelectionItem(product),
+      );
+      if (result.status === "full") {
+        setActionError(
+          `Puedes comparar hasta ${MAX_COMPARE_PRODUCTS} productos a la vez.`,
+        );
+        return;
+      }
+      writeCompareSelection(result.next);
+      setLiveStatus(
+        result.status === "added"
+          ? `${product.name} añadido a la comparativa`
+          : `${product.name} quitado de la comparativa`,
+      );
+    },
+    [compareItems],
+  );
+
+  const handleRemoveCompare = useCallback(
+    (productId: string) => {
+      writeCompareSelection(
+        compareItems.filter((item) => item.id !== productId),
+      );
+    },
+    [compareItems],
+  );
+
+  const handleClearCompare = useCallback(() => {
+    writeCompareSelection([]);
+    setCompareOpen(false);
+    setLiveStatus("Comparativa vaciada");
+  }, []);
+
   const activeCategoryName = matchedCategory?.name ?? null;
   const activeSecondaryFiltersCount =
     (activeCategoryName ? 1 : 0) + (sort !== "unit_price" ? 1 : 0);
@@ -853,7 +968,9 @@ export function ComparatorView() {
   const isDev = process.env.NODE_ENV === "development";
 
   return (
-    <div className="space-y-5">
+    <div
+      className={`space-y-5 ${compareItems.length > 0 ? "pb-28 sm:pb-24" : ""}`}
+    >
       <h1 className="sr-only">Comparador de precios de supermercados</h1>
       <p className="sr-only" aria-live="polite">
         {liveStatus}
@@ -1240,6 +1357,9 @@ export function ComparatorView() {
                     onFilterCategory={(catId) =>
                       updateUrl({ categoryId: String(catId) })
                     }
+                    inCompare={compareIdSet.has(product.id)}
+                    compareDisabled={compareIsFull}
+                    onToggleCompare={handleToggleCompare}
                     onToggleList={handleToggleList}
                     onChangeCategory={handleChangeCategory}
                   />
@@ -1278,6 +1398,9 @@ export function ComparatorView() {
                     onFilterCategory={(catId) =>
                       updateUrl({ categoryId: String(catId) })
                     }
+                    inCompare={compareIdSet.has(product.id)}
+                    compareDisabled={compareIsFull}
+                    onToggleCompare={handleToggleCompare}
                     onToggleList={handleToggleList}
                     onChangeCategory={handleChangeCategory}
                   />
@@ -1393,6 +1516,9 @@ export function ComparatorView() {
                 onFilterCategory={(catId) =>
                   updateUrl({ categoryId: String(catId) })
                 }
+                inCompare={compareIdSet.has(product.id)}
+                compareDisabled={compareIsFull}
+                onToggleCompare={handleToggleCompare}
                 onToggleList={handleToggleList}
                 onChangeCategory={handleChangeCategory}
               />
@@ -1416,8 +1542,26 @@ export function ComparatorView() {
         </>
       )}
 
+      <CompareTray
+        items={compareItems}
+        onRemove={handleRemoveCompare}
+        onClear={handleClearCompare}
+        onOpenCompare={() => setCompareOpen(true)}
+      />
+
+      {compareOpen && (
+        <CompareModal
+          selectedItems={compareItems}
+          listStateById={listStateOverrides}
+          onRemove={handleRemoveCompare}
+          onClear={handleClearCompare}
+          onClose={() => setCompareOpen(false)}
+          onToggleList={handleToggleList}
+        />
+      )}
+
       {(pendingRemoval || recentMove || actionError) && (
-        <ToastStack>
+        <ToastStack offsetForTray={compareItems.length > 0}>
           {pendingRemoval && (
             <UndoToast onUndo={undoListRemoval}>
               Quitado de la lista:{" "}

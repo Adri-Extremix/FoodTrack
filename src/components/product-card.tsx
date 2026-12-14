@@ -21,6 +21,9 @@ interface ProductCardProps {
   categoriesError?: string | null;
   onRetryCategories?: () => void;
   onFilterCategory?: (categoryId: number) => void;
+  inCompare?: boolean;
+  compareDisabled?: boolean;
+  onToggleCompare?: (product: ProductListItem) => void;
   onToggleList: (product: ProductListItem) => Promise<void>;
   onChangeCategory: (
     product: ProductListItem,
@@ -34,6 +37,9 @@ export function ProductCard({
   categoriesError = null,
   onRetryCategories,
   onFilterCategory,
+  inCompare = false,
+  compareDisabled = false,
+  onToggleCompare,
   onToggleList,
   onChangeCategory,
 }: ProductCardProps) {
@@ -141,7 +147,13 @@ export function ProductCard({
   }
 
   return (
-    <article className="group relative flex min-w-0 flex-col justify-between rounded-2xl border border-line bg-surface p-3 shadow-xs transition hover:border-line-strong sm:p-3.5">
+    <article
+      className={`group relative flex min-w-0 flex-col justify-between rounded-2xl border bg-surface p-3 shadow-xs transition sm:p-3.5 ${
+        inCompare
+          ? "border-accent-border ring-1 ring-inset ring-accent-border/60"
+          : "border-line hover:border-line-strong"
+      }`}
+    >
       <div className="flex min-w-0 flex-col">
         <div
           ref={menuContainerRef}
@@ -149,33 +161,76 @@ export function ProductCard({
         >
           <SupermarketMark supermarket={product.supermarket} />
 
-          <button
-            ref={menuTriggerRef}
-            type="button"
-            aria-label={`Más opciones para ${product.name}`}
-            aria-haspopup="menu"
-            aria-controls={menuId}
-            aria-expanded={menuOpen}
-            onClick={() => {
-              if (!menuOpen) {
-                const rect = menuTriggerRef.current?.getBoundingClientRect();
-                setMenuAlignLeft(Boolean(rect && rect.right - 208 < 16));
-              }
-              setMenuOpen((v) => !v);
-            }}
-            className="-mr-1.5 -my-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink sm:min-h-8 sm:min-w-8"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-              className="h-4 w-4"
+          <div className="flex shrink-0 items-center gap-0.5">
+            {onToggleCompare && (
+              <button
+                type="button"
+                aria-pressed={inCompare}
+                disabled={compareDisabled && !inCompare}
+                aria-label={
+                  inCompare
+                    ? `Quitar ${product.name} de la comparativa`
+                    : `Añadir ${product.name} a la comparativa`
+                }
+                title={
+                  inCompare
+                    ? "En comparativa (quitar)"
+                    : compareDisabled
+                      ? "Máximo de productos en comparativa"
+                      : "Comparar producto"
+                }
+                onClick={() => onToggleCompare(product)}
+                className={`-my-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-35 sm:min-h-8 sm:min-w-8 ${
+                  inCompare
+                    ? "bg-accent-soft text-accent-deep hover:bg-accent-soft-hover"
+                    : "text-ink-muted hover:bg-surface-hover hover:text-ink"
+                }`}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-3.5 w-3.5 shrink-0"
+                >
+                  <rect x="2" y="3" width="4.5" height="10" rx="1" />
+                  <rect x="9.5" y="3" width="4.5" height="10" rx="1" />
+                </svg>
+                {inCompare && <span className="hidden sm:inline">En comp.</span>}
+              </button>
+            )}
+
+            <button
+              ref={menuTriggerRef}
+              type="button"
+              aria-label={`Más opciones para ${product.name}`}
+              aria-haspopup="menu"
+              aria-controls={menuId}
+              aria-expanded={menuOpen}
+              onClick={() => {
+                if (!menuOpen) {
+                  const rect = menuTriggerRef.current?.getBoundingClientRect();
+                  setMenuAlignLeft(Boolean(rect && rect.right - 208 < 16));
+                }
+                setMenuOpen((v) => !v);
+              }}
+              className="-mr-1.5 -my-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink sm:min-h-8 sm:min-w-8"
             >
-              <circle cx="3" cy="8" r="1.35" />
-              <circle cx="8" cy="8" r="1.35" />
-              <circle cx="13" cy="8" r="1.35" />
-            </svg>
-          </button>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="currentColor"
+                className="h-4 w-4"
+              >
+                <circle cx="3" cy="8" r="1.35" />
+                <circle cx="8" cy="8" r="1.35" />
+                <circle cx="13" cy="8" r="1.35" />
+              </svg>
+            </button>
+          </div>
 
           {menuOpen && (
             <div
@@ -207,6 +262,25 @@ export function ProductCard({
               </div>
 
               <div className="mt-1 space-y-0.5">
+                {onToggleCompare && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={compareDisabled && !inCompare}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onToggleCompare(product);
+                    }}
+                    className="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-ink-secondary transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-0"
+                  >
+                    <span>
+                      {inCompare
+                        ? "Quitar de comparativa"
+                        : "Añadir a comparativa"}
+                    </span>
+                  </button>
+                )}
+
                 {onFilterCategory && (
                   <button
                     type="button"

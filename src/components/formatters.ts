@@ -1,3 +1,4 @@
+import type { PriceHistorySummary } from "@/domain/comparison";
 import type { Supermarket, UnitType } from "@/domain/types";
 
 export const SUPERMARKET_META: Record<
@@ -32,6 +33,10 @@ export function formatEuro(value: number | null): string {
   }).format(value);
 }
 
+export function formatUnitLabel(unitType: UnitType): string {
+  return unitType === "kg" ? "kg" : unitType === "l" ? "L" : "ud";
+}
+
 export function formatUnitPrice(
   unitPrice: number | null,
   unitType: UnitType | null,
@@ -39,8 +44,46 @@ export function formatUnitPrice(
   if (unitPrice === null || !unitType) {
     return null;
   }
-  const unitLabel = unitType === "kg" ? "kg" : unitType === "l" ? "L" : "ud";
-  return `${formatEuro(unitPrice)}/${unitLabel}`;
+  return `${formatEuro(unitPrice)}/${formatUnitLabel(unitType)}`;
+}
+
+export function formatNormalizedQuantity(
+  unitQuantity: number | null,
+  unitType: UnitType | null,
+): string | null {
+  if (unitQuantity === null || !Number.isFinite(unitQuantity) || unitQuantity <= 0 || !unitType) {
+    return null;
+  }
+
+  const fmt = (value: number, maxFractionDigits: number) =>
+    new Intl.NumberFormat("es-ES", {
+      maximumFractionDigits: maxFractionDigits,
+    }).format(value);
+
+  if (unitType === "kg") {
+    if (unitQuantity < 1) {
+      return `${fmt(Math.round(unitQuantity * 1000), 0)} g`;
+    }
+    return `${fmt(unitQuantity, 2)} kg`;
+  }
+
+  if (unitType === "l") {
+    if (unitQuantity < 1) {
+      return `${fmt(Math.round(unitQuantity * 1000), 0)} ml`;
+    }
+    return `${fmt(unitQuantity, 2)} L`;
+  }
+
+  const rounded = fmt(unitQuantity, 2);
+  return unitQuantity === 1 ? `${rounded} ud` : `${rounded} uds`;
+}
+
+export function formatPercent(value: number): string {
+  const formatted = new Intl.NumberFormat("es-ES", {
+    maximumFractionDigits: Number.isInteger(value) ? 0 : 1,
+  }).format(Math.abs(value));
+  const sign = value > 0 ? "+" : value < 0 ? "-" : "";
+  return `${sign}${formatted}%`;
 }
 
 export function formatShortDate(iso: string | null | undefined): string | null {
@@ -116,4 +159,12 @@ export interface ProductListItem {
   unitPrice: number | null;
   inShoppingList: boolean;
   shoppingListItemId: string | null;
+}
+
+export interface ComparedProductItem extends ProductListItem {
+  promoValidFrom: string | null;
+  priceUpdatedAt: string | null;
+  lastSeenAt: string | null;
+  isAvailable: boolean;
+  priceHistory: PriceHistorySummary;
 }
