@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CategoryCombobox } from "./category-combobox";
+import { ComparatorLaunchpad } from "./comparator-launchpad";
 import type { CategoryOption, ProductListItem } from "./formatters";
 import {
   clearPendingListDelete,
@@ -14,6 +15,7 @@ import {
 } from "./list-sync";
 import { LAST_COMPARATOR_URL_KEY } from "./nav-bar";
 import { ProductCard } from "./product-card";
+import { ErrorToast, ToastStack, UndoToast } from "./toast";
 
 type SortMode = "unit_price" | "price" | "frequent" | "recent" | "name";
 type SupermarketFilter = "" | "mercadona" | "lidl";
@@ -309,6 +311,7 @@ export function ComparatorView() {
 
   const isDiscoveryMode =
     !urlQuery &&
+    !supermarket &&
     !effectiveCategoryId &&
     !onlyPromos &&
     sort === "unit_price" &&
@@ -868,7 +871,7 @@ export function ComparatorView() {
 
       <section
         aria-label="Buscar y filtrar productos"
-        className="sticky top-2 z-20 space-y-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-xs backdrop-blur-xs sm:top-[69px]"
+        className="sticky top-2 z-20 space-y-3 rounded-2xl border border-line bg-surface/95 p-4 shadow-xs backdrop-blur-xs sm:top-[69px]"
       >
         <div className="relative">
           <input
@@ -885,7 +888,7 @@ export function ComparatorView() {
               }
             }}
             placeholder="Buscar producto, marca o categoría..."
-            className="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-11 pl-3.5 text-sm text-slate-900 placeholder:text-slate-500 transition focus:border-slate-900 focus:bg-white"
+            className="min-h-11 w-full rounded-xl border border-line-strong bg-surface-recessed py-2.5 pr-11 pl-3.5 text-sm text-ink placeholder:text-ink-muted transition focus:border-line-focus focus:bg-surface dark:focus:bg-surface-recessed"
           />
           {queryInput ? (
             <button
@@ -896,14 +899,14 @@ export function ComparatorView() {
                 updateUrl({ q: "" });
                 searchInputRef.current?.focus();
               }}
-              className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-r-xl text-base font-medium text-slate-500 transition hover:text-slate-900"
+              className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-r-xl text-base font-medium text-ink-muted transition hover:text-ink"
             >
               ×
             </button>
           ) : (
             <kbd
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 items-center rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-500 sm:inline-flex"
+              className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 items-center rounded border border-line-strong bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-muted sm:inline-flex"
             >
               /
             </kbd>
@@ -915,7 +918,7 @@ export function ComparatorView() {
             aria-label="Categorías sugeridas"
             className="flex flex-wrap items-center gap-1.5"
           >
-            <span className="text-[11px] font-medium text-slate-500">
+            <span className="text-[11px] font-medium text-ink-muted">
               Ir a categoría:
             </span>
             {suggestedCategories.map((cat) => (
@@ -926,7 +929,7 @@ export function ComparatorView() {
                   setQueryInput("");
                   updateUrl({ q: "", categoryId: String(cat.id) });
                 }}
-                className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-accent-border bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent-deep transition hover:bg-[#fae4dc]"
+                className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-accent-border bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent-deep transition hover:bg-accent-soft-hover"
               >
                 <span>{cat.name}</span>
                 <span className="text-[11px] tabular-nums opacity-75">
@@ -942,7 +945,7 @@ export function ComparatorView() {
             <div
               role="group"
               aria-label="Filtrar por supermercado"
-              className="inline-flex flex-wrap items-center gap-1 rounded-full bg-slate-100 p-0.5"
+              className="inline-flex flex-wrap items-center gap-1 rounded-full bg-surface-muted p-0.5"
             >
               {(
                 [
@@ -958,8 +961,8 @@ export function ComparatorView() {
                   onClick={() => updateUrl({ supermarket: option.value })}
                   className={`min-h-10 cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold transition active:translate-y-px sm:min-h-7 sm:py-1 ${
                     supermarket === option.value
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "text-slate-700 hover:text-slate-900"
+                      ? "bg-control-primary text-control-primary-ink shadow-xs"
+                      : "text-ink-secondary hover:text-ink"
                   }`}
                 >
                   {option.label}
@@ -974,7 +977,7 @@ export function ComparatorView() {
               className={`min-h-11 cursor-pointer rounded-full px-3.5 py-2 text-xs font-semibold transition active:translate-y-px sm:min-h-8 sm:py-1 ${
                 onlyPromos
                   ? "bg-red-600 text-white"
-                  : "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                  : "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-900/70 dark:bg-red-950/60 dark:text-red-300 dark:hover:bg-red-950"
               }`}
             >
               {onlyPromos ? "Solo ofertas ✓" : "Solo ofertas"}
@@ -984,7 +987,7 @@ export function ComparatorView() {
               type="button"
               aria-expanded={mobileFiltersOpen}
               onClick={() => setMobileFiltersOpen((v) => !v)}
-              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:hidden"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink-secondary transition hover:bg-surface-hover sm:hidden"
             >
               <span>Filtros y orden</span>
               {activeSecondaryFiltersCount > 0 && (
@@ -1013,7 +1016,7 @@ export function ComparatorView() {
                   type="button"
                   aria-label="Restablecer orden por €/kg o €/L"
                   onClick={() => updateUrl({ sort: "unit_price" })}
-                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface-muted px-3 py-1.5 text-xs font-semibold text-ink-secondary"
                 >
                   <span>Orden: {SORT_LABELS[sort]}</span>
                   <span aria-hidden="true">×</span>
@@ -1051,7 +1054,7 @@ export function ComparatorView() {
                 onChange={(e) =>
                   updateUrl({ sort: e.target.value as SortMode })
                 }
-                className="min-h-11 w-full appearance-none rounded-xl border border-slate-300 bg-white py-2 pr-8 pl-3 text-xs font-medium text-slate-700 sm:min-h-9"
+                className="min-h-11 w-full appearance-none rounded-xl border border-line-strong bg-surface py-2 pr-8 pl-3 text-xs font-medium text-ink sm:min-h-9"
               >
                 {(Object.entries(SORT_LABELS) as Array<[SortMode, string]>).map(
                   ([key, label]) => (
@@ -1065,7 +1068,7 @@ export function ComparatorView() {
                 aria-hidden="true"
                 viewBox="0 0 16 16"
                 fill="none"
-                className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
               >
                 <path
                   d="M4 6l4 4 4-4"
@@ -1083,7 +1086,7 @@ export function ComparatorView() {
       {!isDiscoveryMode && (
         <div
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500"
+          className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-ink-muted"
         >
           <span className="tabular-nums">
             {initialLoading
@@ -1102,7 +1105,7 @@ export function ComparatorView() {
             <button
               type="button"
               onClick={clearFilters}
-              className="inline-flex min-h-11 cursor-pointer items-center px-1 font-semibold text-accent-deep underline decoration-dotted underline-offset-2 transition hover:text-accent sm:min-h-0"
+              className="inline-flex min-h-11 cursor-pointer items-center px-1 font-semibold text-accent-deep underline decoration-dotted underline-offset-2 transition hover:text-accent-deep-hover sm:min-h-0"
             >
               {hasActiveFilters ? "Limpiar filtros" : "Volver al inicio"}
             </button>
@@ -1113,19 +1116,19 @@ export function ComparatorView() {
       {error && (
         <div
           role="alert"
-          className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-200"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="font-semibold">
                 No se pudieron cargar los productos
               </p>
-              <p className="mt-1 text-xs text-amber-800">
+              <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
                 Comprueba tu conexión a internet o vuelve a intentarlo en unos
                 segundos.
               </p>
               {isDev && (
-                <p className="mt-2 text-xs text-amber-800">
+                <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">
                   Entorno local: revisa{" "}
                   <code className="font-mono">DATABASE_URL</code> en{" "}
                   <code className="font-mono">.env.local</code> y ejecuta{" "}
@@ -1139,7 +1142,7 @@ export function ComparatorView() {
             <button
               type="button"
               onClick={() => setReloadTick((v) => v + 1)}
-              className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 sm:min-h-9"
+              className="min-h-11 shrink-0 cursor-pointer rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100 dark:hover:bg-amber-900 sm:min-h-9"
             >
               Reintentar
             </button>
@@ -1149,12 +1152,23 @@ export function ComparatorView() {
 
       {isDiscoveryMode && !error && (
         <div className="space-y-6">
+          <ComparatorLaunchpad
+            categories={activeCategories}
+            promoTotal={promoTotal}
+            frequentTotal={frequentTotal}
+            loadingCounts={discoveryLoading}
+            onOpenPromos={() => updateUrl({ onlyPromos: true })}
+            onOpenFrequent={() => updateUrl({ sort: "frequent" })}
+            onOpenSupermarket={(store) => updateUrl({ supermarket: store })}
+            onOpenCategory={(catId) => updateUrl({ categoryId: String(catId) })}
+          />
+
           {topPurchasedCategories.length > 0 && (
             <section aria-labelledby="top-categories-heading" className="space-y-2.5">
               <div className="flex items-baseline justify-between gap-2 px-1">
                 <h2
                   id="top-categories-heading"
-                  className="text-base font-bold text-slate-900"
+                  className="text-base font-bold text-ink"
                 >
                   Categorías que más compráis
                 </h2>
@@ -1165,10 +1179,10 @@ export function ComparatorView() {
                     key={cat.id}
                     type="button"
                     onClick={() => updateUrl({ categoryId: String(cat.id) })}
-                    className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-xs transition hover:border-slate-300 hover:bg-slate-50"
+                    className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink shadow-xs transition hover:border-line-strong hover:bg-surface-hover"
                   >
                     <span>{cat.name}</span>
-                    <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600">
+                    <span className="rounded-full bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink-secondary">
                       {cat.productCount}
                     </span>
                   </button>
@@ -1187,19 +1201,19 @@ export function ComparatorView() {
                 {Array.from({ length: 8 }).map((_, index) => (
                   <div
                     key={index}
-                    className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:p-3.5"
+                    className="flex flex-col justify-between rounded-2xl border border-line bg-surface p-3 shadow-xs sm:p-3.5"
                   >
                     <div>
-                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
-                      <div className="mt-2 h-28 w-full animate-pulse rounded-xl bg-slate-100 sm:h-32" />
+                      <div className="h-3.5 w-20 animate-pulse rounded bg-surface-muted" />
+                      <div className="mt-2 h-28 w-full animate-pulse rounded-xl bg-surface-muted sm:h-32" />
                       <div className="mt-2.5 space-y-1.5">
-                        <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
-                        <div className="h-4 w-3/4 animate-pulse rounded bg-slate-100" />
+                        <div className="h-4 w-full animate-pulse rounded bg-surface-muted" />
+                        <div className="h-4 w-3/4 animate-pulse rounded bg-surface-muted" />
                       </div>
                     </div>
-                    <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-2.5">
-                      <div className="h-5 w-14 animate-pulse rounded bg-slate-100" />
-                      <div className="h-9 w-16 animate-pulse rounded-xl bg-slate-100" />
+                    <div className="mt-3 flex items-end justify-between border-t border-line-hairline pt-2.5">
+                      <div className="h-5 w-14 animate-pulse rounded bg-surface-muted" />
+                      <div className="h-9 w-16 animate-pulse rounded-xl bg-surface-muted" />
                     </div>
                   </div>
                 ))}
@@ -1211,7 +1225,7 @@ export function ComparatorView() {
               <div className="flex items-center justify-between gap-2 px-1">
                 <h2
                   id="frequent-heading"
-                  className="text-base font-bold text-slate-900"
+                  className="text-base font-bold text-ink"
                 >
                   Tus habituales
                 </h2>
@@ -1219,7 +1233,7 @@ export function ComparatorView() {
                   <button
                     type="button"
                     onClick={() => updateUrl({ sort: "frequent" })}
-                    className="inline-flex min-h-9 cursor-pointer items-center text-xs font-semibold text-accent-deep transition hover:text-accent"
+                    className="inline-flex min-h-9 cursor-pointer items-center text-xs font-semibold text-accent-deep transition hover:text-accent-deep-hover"
                   >
                     Ver todos ({frequentTotal}) →
                   </button>
@@ -1249,7 +1263,7 @@ export function ComparatorView() {
               <div className="flex items-center justify-between gap-2 px-1">
                 <h2
                   id="promos-heading"
-                  className="text-base font-bold text-slate-900"
+                  className="text-base font-bold text-ink"
                 >
                   Ofertas activas
                 </h2>
@@ -1257,7 +1271,7 @@ export function ComparatorView() {
                   <button
                     type="button"
                     onClick={() => updateUrl({ onlyPromos: true })}
-                    className="inline-flex min-h-9 cursor-pointer items-center text-xs font-semibold text-accent-deep transition hover:text-accent"
+                    className="inline-flex min-h-9 cursor-pointer items-center text-xs font-semibold text-accent-deep transition hover:text-accent-deep-hover"
                   >
                     Ver todas ({promoTotal}) →
                   </button>
@@ -1285,11 +1299,11 @@ export function ComparatorView() {
           {!discoveryLoading &&
             frequentProducts.length === 0 &&
             promoProducts.length === 0 && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
-                <p className="text-sm font-medium text-slate-800">
+              <div className="rounded-2xl border border-line bg-surface p-8 text-center shadow-xs">
+                <p className="text-sm font-medium text-ink">
                   Busca un producto o elige una categoría para comparar €/kg
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-ink-muted">
                   Tus habituales y categorías más compradas aparecerán aquí automáticamente a medida que tachéis productos en la lista.
                 </p>
               </div>
@@ -1300,7 +1314,7 @@ export function ComparatorView() {
               <button
                 type="button"
                 onClick={() => updateUrl({ all: true })}
-                className="min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+                className="min-h-11 cursor-pointer rounded-xl border border-line-strong bg-surface px-5 py-2.5 text-xs font-semibold text-ink-secondary shadow-xs transition hover:bg-surface-hover"
               >
                 Ver todo el catálogo
               </button>
@@ -1317,23 +1331,23 @@ export function ComparatorView() {
           {Array.from({ length: 8 }).map((_, index) => (
             <div
               key={index}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:p-3.5"
+              className="flex flex-col justify-between rounded-2xl border border-line bg-surface p-3 shadow-xs sm:p-3.5"
             >
               <div>
-                <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
-                <div className="mt-2 h-28 w-full animate-pulse rounded-xl bg-slate-100 sm:h-32" />
+                <div className="h-3.5 w-20 animate-pulse rounded bg-surface-muted" />
+                <div className="mt-2 h-28 w-full animate-pulse rounded-xl bg-surface-muted sm:h-32" />
                 <div className="mt-2.5 space-y-1.5">
-                  <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
-                  <div className="h-4 w-3/4 animate-pulse rounded bg-slate-100" />
-                  <div className="h-3 w-1/2 animate-pulse rounded bg-slate-100" />
+                  <div className="h-4 w-full animate-pulse rounded bg-surface-muted" />
+                  <div className="h-4 w-3/4 animate-pulse rounded bg-surface-muted" />
+                  <div className="h-3 w-1/2 animate-pulse rounded bg-surface-muted" />
                 </div>
               </div>
-              <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-2.5">
+              <div className="mt-3 flex items-end justify-between border-t border-line-hairline pt-2.5">
                 <div className="space-y-1.5">
-                  <div className="h-5 w-14 animate-pulse rounded bg-slate-100" />
-                  <div className="h-3 w-12 animate-pulse rounded bg-slate-100" />
+                  <div className="h-5 w-14 animate-pulse rounded bg-surface-muted" />
+                  <div className="h-3 w-12 animate-pulse rounded bg-surface-muted" />
                 </div>
-                <div className="h-9 w-16 animate-pulse rounded-xl bg-slate-100" />
+                <div className="h-9 w-16 animate-pulse rounded-xl bg-surface-muted" />
               </div>
             </div>
           ))}
@@ -1341,28 +1355,28 @@ export function ComparatorView() {
       )}
 
       {!isDiscoveryMode && !initialLoading && !error && products.length === 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+        <div className="rounded-2xl border border-line bg-surface p-8 text-center">
           {hasActiveFilters ? (
             <>
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-ink-secondary">
                 No hay productos que coincidan con los filtros actuales.
               </p>
               <button
                 type="button"
                 onClick={clearFilters}
-                className="mt-3 min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 sm:min-h-9"
+                className="mt-3 min-h-11 cursor-pointer rounded-xl border border-line-strong bg-surface-recessed px-4 py-2 text-xs font-semibold text-ink-secondary transition hover:bg-surface-hover sm:min-h-9"
               >
                 Limpiar filtros
               </button>
             </>
           ) : (
             <>
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-ink-secondary">
                 Aún no hay productos sincronizados en el catálogo.
               </p>
               <Link
                 href="/gestion"
-                className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 sm:min-h-9"
+                className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-control-primary px-4 py-2 text-xs font-semibold text-control-primary-ink transition hover:bg-control-primary-hover sm:min-h-9"
               >
                 Ir a Gestión
               </Link>
@@ -1401,7 +1415,7 @@ export function ComparatorView() {
                 type="button"
                 disabled={loadingMore || isFetching}
                 onClick={() => void handleLoadMore()}
-                className="min-h-11 cursor-pointer rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold tabular-nums text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-50"
+                className="min-h-11 cursor-pointer rounded-xl border border-line-strong bg-surface px-5 py-2.5 text-xs font-semibold tabular-nums text-ink-secondary shadow-xs transition hover:bg-surface-hover disabled:opacity-50"
               >
                 {loadingMore
                   ? "Cargando..."
@@ -1419,7 +1433,7 @@ export function ComparatorView() {
             window.scrollTo({ top: 0, behavior: "smooth" });
             searchInputRef.current?.focus();
           }}
-          className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 shadow-xs transition hover:bg-slate-50 sm:hidden"
+          className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink shadow-xs transition hover:bg-surface-hover sm:hidden"
         >
           <span aria-hidden="true">↑</span>
           <span>Buscar</span>
@@ -1427,67 +1441,32 @@ export function ComparatorView() {
       )}
 
       {(pendingRemoval || recentMove || actionError) && (
-        <div className="fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 space-y-2 sm:right-6 sm:bottom-6 sm:left-auto sm:w-full sm:max-w-md">
+        <ToastStack>
           {pendingRemoval && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-white shadow-xs"
-            >
-              <span className="truncate">
-                Quitado de la lista:{" "}
-                <strong className="font-semibold">
-                  {pendingRemoval.productName}
-                </strong>
-              </span>
-              <button
-                type="button"
-                onClick={undoListRemoval}
-                className="min-h-9 shrink-0 cursor-pointer rounded-lg bg-white/15 px-3 py-1.5 font-semibold text-white transition hover:bg-white/25"
-              >
-                Deshacer
-              </button>
-            </div>
+            <UndoToast onUndo={undoListRemoval}>
+              Quitado de la lista:{" "}
+              <strong className="font-semibold">
+                {pendingRemoval.productName}
+              </strong>
+            </UndoToast>
           )}
 
           {recentMove && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-white shadow-xs"
-            >
-              <span className="truncate">
-                Movido a{" "}
-                <strong className="font-semibold">
-                  {recentMove.categoryName}
-                </strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => void undoCategoryMove()}
-                className="min-h-9 shrink-0 cursor-pointer rounded-lg bg-white/15 px-3 py-1.5 font-semibold text-white transition hover:bg-white/25"
-              >
-                Deshacer
-              </button>
-            </div>
+            <UndoToast onUndo={() => void undoCategoryMove()}>
+              Movido a{" "}
+              <strong className="font-semibold">
+                {recentMove.categoryName}
+              </strong>
+            </UndoToast>
           )}
 
           {actionError && (
-            <div
-              role="alert"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 shadow-xs"
-            >
-              <span>{actionError}</span>
-              <button
-                type="button"
-                onClick={() => setActionError(null)}
-                className="min-h-9 shrink-0 cursor-pointer rounded-lg px-2 py-1 font-semibold underline underline-offset-2"
-              >
-                Cerrar
-              </button>
-            </div>
+            <ErrorToast
+              message={actionError}
+              onDismiss={() => setActionError(null)}
+            />
           )}
-        </div>
+        </ToastStack>
       )}
     </div>
   );
