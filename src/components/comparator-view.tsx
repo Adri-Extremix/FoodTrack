@@ -116,7 +116,9 @@ export function ComparatorView() {
   const [pendingRemoval, setPendingRemoval] =
     useState<PendingListRemoval | null>(null);
   const [recentMove, setRecentMove] = useState<RecentCategoryMove | null>(null);
+  const [showBackToTop, setShowBackToTop] = useState(false);
 
+  const searchSectionRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const loadMoreControllerRef = useRef<AbortController | null>(null);
   const pendingRemovalRef = useRef<PendingListRemoval | null>(null);
@@ -128,6 +130,22 @@ export function ComparatorView() {
   }
 
   // Persist current /comparador?... URL so returning from Lista preserves context
+  useEffect(() => {
+    const el = searchSectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowBackToTop(
+          !entry.isIntersecting && entry.boundingClientRect.bottom < 0,
+        );
+      },
+      { threshold: 0 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -860,18 +878,25 @@ export function ComparatorView() {
       </p>
 
       <section
+        ref={searchSectionRef}
         aria-label="Buscar y filtrar productos"
-        className="sticky top-2 z-20 space-y-3 rounded-2xl border border-line bg-surface/95 p-4 shadow-xs backdrop-blur-xs sm:top-[69px]"
+        className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-xs"
       >
         <div className="relative">
           <input
             ref={searchInputRef}
             type="text"
             inputMode="search"
+            enterKeyHint="search"
             aria-label="Buscar producto, marca o categoría"
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
             onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                searchInputRef.current?.blur();
+                return;
+              }
               if (e.key === "Escape" && queryInput) {
                 setQueryInput("");
                 updateUrl({ q: "" });
@@ -1415,6 +1440,44 @@ export function ComparatorView() {
           )}
         </>
       )}
+
+      <button
+        type="button"
+        aria-label="Volver arriba"
+        aria-hidden={!showBackToTop}
+        tabIndex={showBackToTop ? 0 : -1}
+        onClick={() => {
+          const prefersReduced =
+            typeof window !== "undefined" &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          window.scrollTo({
+            top: 0,
+            behavior: prefersReduced ? "auto" : "smooth",
+          });
+        }}
+        className={`fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-line-strong/40 bg-control-primary text-control-primary-ink shadow-md transition-all will-change-transform hover:bg-control-primary-hover active:scale-95 motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:duration-150 sm:right-6 sm:bottom-6 ${
+          showBackToTop
+            ? "pointer-events-auto translate-y-0 scale-100 opacity-100 duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            : "pointer-events-none translate-y-4 scale-75 opacity-0 duration-200 ease-in"
+        }`}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          fill="none"
+          className={`h-5 w-5 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:translate-y-0 ${
+            showBackToTop ? "translate-y-0" : "translate-y-1"
+          }`}
+        >
+          <path
+            d="M10 15.5V4.5M10 4.5L5.25 9.25M10 4.5L14.75 9.25"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
 
       {(pendingRemoval || recentMove || actionError) && (
         <ToastStack>
