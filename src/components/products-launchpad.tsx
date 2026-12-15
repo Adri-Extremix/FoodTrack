@@ -185,7 +185,7 @@ function AisleIcon({ aisleKey }: { aisleKey: string }) {
   }
 }
 
-export interface ComparatorLaunchpadProps {
+export interface ProductsLaunchpadProps {
   categories: CategoryOption[];
   promoTotal: number;
   frequentTotal: number;
@@ -196,7 +196,7 @@ export interface ComparatorLaunchpadProps {
   onOpenCategory: (categoryId: number) => void;
 }
 
-export function ComparatorLaunchpad({
+export function ProductsLaunchpad({
   categories,
   promoTotal,
   frequentTotal,
@@ -205,7 +205,7 @@ export function ComparatorLaunchpad({
   onOpenFrequent,
   onOpenSupermarket,
   onOpenCategory,
-}: ComparatorLaunchpadProps) {
+}: ProductsLaunchpadProps) {
   const essentialAisles = useMemo(() => {
     const childCountByParent = new Map<number, number>();
     for (const cat of categories) {

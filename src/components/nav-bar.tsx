@@ -15,7 +15,7 @@ import {
   type ShoppingListEventDetail,
 } from "./list-sync";
 
-export const LAST_COMPARATOR_URL_KEY = "foodtrack:last-comparador-url";
+export const LAST_PRODUCTS_URL_KEY = "foodtrack:last-productos-url";
 
 function ListCheckIcon({ className = "h-4 w-4 shrink-0" }: { className?: string }) {
   return (
@@ -98,13 +98,13 @@ const NAV_ITEMS: Array<{
   icon: NavIconId;
 }> = [
   { href: "/", label: "Lista", icon: "list" },
-  { href: "/comparador", label: "Productos", icon: "products" },
+  { href: "/productos", label: "Productos", icon: "products" },
 ];
 
 export function NavBar() {
   const pathname = usePathname();
   const [listCount, setListCount] = useState<number>(0);
-  const [savedComparatorHref, setSavedComparatorHref] = useState("/comparador");
+  const [savedProductsHref, setSavedProductsHref] = useState("/productos");
   const [hiddenOnPathname, setHiddenOnPathname] = useState<string | null>(null);
   const fetchedOnceRef = useRef(false);
   const scrollStateRef = useRef(createInitialMobileNavScrollState(0));
@@ -113,9 +113,9 @@ export function NavBar() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      const saved = window.sessionStorage.getItem(LAST_COMPARATOR_URL_KEY);
-      if (saved && saved.startsWith("/comparador")) {
-        setSavedComparatorHref(saved);
+      const saved = window.sessionStorage.getItem(LAST_PRODUCTS_URL_KEY);
+      if (saved && saved.startsWith("/productos")) {
+        setSavedProductsHref(saved);
       }
     } catch {
       // Ignore sessionStorage errors
@@ -243,10 +243,10 @@ export function NavBar() {
                   ? pathname === "/"
                   : pathname.startsWith(item.href);
 
-              // Preserve last Comparator query when returning from another tab; clicking active resets to clean /comparador
+              // Preserve last Products query when returning from another tab; clicking active resets to clean /productos
               const linkHref =
-                item.href === "/comparador" && !active
-                  ? savedComparatorHref
+                item.href === "/productos" && !active
+                  ? savedProductsHref
                   : item.href;
 
               const badgeTone = active

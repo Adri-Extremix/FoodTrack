@@ -163,7 +163,7 @@ export function CompareModal({
     };
   }, [idsKey, requestKey]);
 
-  // Merge live shopping-list state from ComparatorView so toggling list updates immediately
+  // Merge live shopping-list state from ProductsView so toggling list updates immediately
   const syncedItems = useMemo(() => {
     const activeItems =
       fetchState.requestKey === requestKey ? fetchState.items : [];

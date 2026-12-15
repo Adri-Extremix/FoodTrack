@@ -928,13 +928,13 @@ export function ShoppingListView() {
       {!error && items.length === 0 && (
         <div className="rounded-2xl border border-line bg-surface p-8 text-center">
           <p className="text-sm text-ink-secondary">
-            Tu lista está vacía. Añade productos desde el Comparador.
+            Tu lista está vacía. Explora productos para añadirlos aquí.
           </p>
           <Link
-            href="/comparador"
+            href="/productos"
             className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-control-primary px-4 py-2 text-xs font-semibold text-control-primary-ink transition hover:bg-control-primary-hover sm:min-h-9"
           >
-            Ir al Comparador
+            Ir a Productos
           </Link>
         </div>
       )}

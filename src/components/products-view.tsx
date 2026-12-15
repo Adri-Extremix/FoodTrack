@@ -22,7 +22,7 @@ import {
   writeCompareSelection,
 } from "./compare-selection";
 import { CompareTray } from "./compare-tray";
-import { ComparatorLaunchpad } from "./comparator-launchpad";
+import { ProductsLaunchpad } from "./products-launchpad";
 import { FoodTrackLoader } from "./foodtrack-loader";
 import type { CategoryOption, ProductListItem } from "./formatters";
 import {
@@ -32,7 +32,7 @@ import {
   markPendingListDelete,
   notifyShoppingListChanged,
 } from "./list-sync";
-import { LAST_COMPARATOR_URL_KEY } from "./nav-bar";
+import { LAST_PRODUCTS_URL_KEY } from "./nav-bar";
 import { ProductCard } from "./product-card";
 import { ErrorToast, ToastStack, UndoToast } from "./toast";
 
@@ -93,7 +93,7 @@ interface RecentCategoryMove {
   timerId: ReturnType<typeof setTimeout>;
 }
 
-export function ComparatorView() {
+export function ProductsView() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -160,7 +160,7 @@ export function ComparatorView() {
     setQueryInput(urlQuery);
   }
 
-  // Persist current /comparador?... URL so returning from Lista preserves context
+  // Persist current /productos?... URL so returning from Lista preserves context
   useEffect(() => {
     const el = searchSectionRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -182,7 +182,7 @@ export function ComparatorView() {
     try {
       const qs = searchParams.toString();
       const fullUrl = qs ? `${pathname}?${qs}` : pathname;
-      window.sessionStorage.setItem(LAST_COMPARATOR_URL_KEY, fullUrl);
+      window.sessionStorage.setItem(LAST_PRODUCTS_URL_KEY, fullUrl);
     } catch {
       // Ignore sessionStorage errors
     }
@@ -990,7 +990,7 @@ export function ComparatorView() {
     <div
       className={`space-y-5 ${compareItems.length > 0 ? "pb-28 sm:pb-24" : ""}`}
     >
-      <h1 className="sr-only">Comparador de precios de supermercados</h1>
+      <h1 className="sr-only">Catálogo de productos de supermercados</h1>
       <p className="sr-only" aria-live="polite">
         {liveStatus}
       </p>
@@ -1285,7 +1285,7 @@ export function ComparatorView() {
 
       {isDiscoveryMode && !error && (
         <div className="space-y-6">
-          <ComparatorLaunchpad
+          <ProductsLaunchpad
             categories={activeCategories}
             promoTotal={promoTotal}
             frequentTotal={frequentTotal}
@@ -1506,7 +1506,7 @@ export function ComparatorView() {
 
       {!isDiscoveryMode && products.length > 0 && (
         <>
-          <h2 className="sr-only">Resultados del comparador</h2>
+          <h2 className="sr-only">Resultados de productos</h2>
           <section
             className={`grid grid-cols-2 gap-2.5 transition-opacity sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 ${
               isFetching ? "opacity-60" : "opacity-100"
