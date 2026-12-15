@@ -45,3 +45,4 @@ next-env.d.ts
 .codegraph/
 .agent/
 .agents/
+.engram/

@@ -89,10 +89,10 @@
   --control-primary-ink: #141210;
   --control-primary-badge: rgb(20 18 16 / 0.14);
 
-  --control-card: #2b2622;
-  --control-card-hover: #b84a27;
-  --control-card-border: #4a423b;
-  --control-card-ink: #f4f1ec;
+  --control-card: #e7e1d8;
+  --control-card-hover: #f4f1ec;
+  --control-card-border: transparent;
+  --control-card-ink: #141210;
 
   /* Brand Accent (Terracotta Clay) */
   --accent: #b84a27;

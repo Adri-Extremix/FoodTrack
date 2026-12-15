@@ -4,15 +4,25 @@ import type { ReactNode } from "react";
 
 interface ToastStackProps {
   children: ReactNode;
+  offsetForTray?: boolean;
 }
 
 /**
  * Shared floating toast container positioned above the mobile bottom navigation bar
  * and docked bottom-right on sm+ viewports.
  */
-export function ToastStack({ children }: ToastStackProps) {
+export function ToastStack({
+  children,
+  offsetForTray = false,
+}: ToastStackProps) {
   return (
-    <div className="fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 space-y-2 sm:right-6 sm:bottom-6 sm:left-auto sm:w-full sm:max-w-md">
+    <div
+      className={`fixed inset-x-4 z-50 space-y-2 sm:right-6 sm:left-auto sm:w-full sm:max-w-md ${
+        offsetForTray
+          ? "bottom-[calc(9.5rem+env(safe-area-inset-bottom))] sm:bottom-24"
+          : "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] sm:bottom-6"
+      }`}
+    >
       {children}
     </div>
   );
