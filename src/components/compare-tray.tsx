@@ -1,6 +1,7 @@
 "use client";
 
 import { MAX_COMPARE_PRODUCTS, MIN_COMPARE_PRODUCTS } from "@/domain/comparison";
+import { CompareScaleIcon } from "./compare-scale-icon";
 import type { CompareSelectionItem } from "./compare-selection";
 import { formatUnitPrice, SUPERMARKET_META } from "./formatters";
 
@@ -102,19 +103,7 @@ export function CompareTray({
               onClick={onOpenCompare}
               className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold tabular-nums text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-9"
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-3.5 w-3.5"
-              >
-                <rect x="2" y="3" width="4.5" height="10" rx="1" />
-                <rect x="9.5" y="3" width="4.5" height="10" rx="1" />
-              </svg>
+              <CompareScaleIcon className="h-3.5 w-3.5 shrink-0" />
               <span>Comparar ({items.length})</span>
             </button>
           </div>

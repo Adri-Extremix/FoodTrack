@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { prefetchZoomImage } from "@/lib/product-image";
 import { CategoryCombobox } from "./category-combobox";
+import { CompareScaleIcon } from "./compare-scale-icon";
 import { EstimatedBadge } from "./estimated-badge";
 import {
   formatEuro,
@@ -161,76 +162,33 @@ export function ProductCard({
         >
           <SupermarketMark supermarket={product.supermarket} />
 
-          <div className="flex shrink-0 items-center gap-0.5">
-            {onToggleCompare && (
-              <button
-                type="button"
-                aria-pressed={inCompare}
-                disabled={compareDisabled && !inCompare}
-                aria-label={
-                  inCompare
-                    ? `Quitar ${product.name} de la comparativa`
-                    : `Añadir ${product.name} a la comparativa`
-                }
-                title={
-                  inCompare
-                    ? "En comparativa (quitar)"
-                    : compareDisabled
-                      ? "Máximo de productos en comparativa"
-                      : "Comparar producto"
-                }
-                onClick={() => onToggleCompare(product)}
-                className={`-my-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-35 sm:min-h-8 sm:min-w-8 ${
-                  inCompare
-                    ? "bg-accent-soft text-accent-deep hover:bg-accent-soft-hover"
-                    : "text-ink-muted hover:bg-surface-hover hover:text-ink"
-                }`}
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-3.5 w-3.5 shrink-0"
-                >
-                  <rect x="2" y="3" width="4.5" height="10" rx="1" />
-                  <rect x="9.5" y="3" width="4.5" height="10" rx="1" />
-                </svg>
-                {inCompare && <span className="hidden sm:inline">En comp.</span>}
-              </button>
-            )}
-
-            <button
-              ref={menuTriggerRef}
-              type="button"
-              aria-label={`Más opciones para ${product.name}`}
-              aria-haspopup="menu"
-              aria-controls={menuId}
-              aria-expanded={menuOpen}
-              onClick={() => {
-                if (!menuOpen) {
-                  const rect = menuTriggerRef.current?.getBoundingClientRect();
-                  setMenuAlignLeft(Boolean(rect && rect.right - 208 < 16));
-                }
-                setMenuOpen((v) => !v);
-              }}
-              className="-mr-1.5 -my-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink sm:min-h-8 sm:min-w-8"
+          <button
+            ref={menuTriggerRef}
+            type="button"
+            aria-label={`Más opciones para ${product.name}`}
+            aria-haspopup="menu"
+            aria-controls={menuId}
+            aria-expanded={menuOpen}
+            onClick={() => {
+              if (!menuOpen) {
+                const rect = menuTriggerRef.current?.getBoundingClientRect();
+                setMenuAlignLeft(Boolean(rect && rect.right - 208 < 16));
+              }
+              setMenuOpen((v) => !v);
+            }}
+            className="-mr-1.5 -my-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink sm:min-h-8 sm:min-w-8"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              fill="currentColor"
+              className="h-4 w-4"
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-                className="h-4 w-4"
-              >
-                <circle cx="3" cy="8" r="1.35" />
-                <circle cx="8" cy="8" r="1.35" />
-                <circle cx="13" cy="8" r="1.35" />
-              </svg>
-            </button>
-          </div>
+              <circle cx="3" cy="8" r="1.35" />
+              <circle cx="8" cy="8" r="1.35" />
+              <circle cx="13" cy="8" r="1.35" />
+            </svg>
+          </button>
 
           {menuOpen && (
             <div
@@ -469,7 +427,7 @@ export function ProductCard({
         </p>
       )}
 
-      <div className="mt-3 flex flex-col items-stretch gap-2 border-t border-line-hairline pt-2.5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mt-3 space-y-2.5 border-t border-line-hairline pt-2.5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
             <span className="text-base font-bold leading-tight text-ink sm:text-lg">
@@ -490,27 +448,88 @@ export function ProductCard({
           )}
         </div>
 
-        <button
-          type="button"
-          disabled={busyList}
-          aria-label={
-            product.inShoppingList
-              ? `Quitar ${product.name} de la lista`
-              : `Añadir ${product.name} a la lista`
-          }
-          onClick={handleListClick}
-          className={`min-h-10 w-full shrink-0 cursor-pointer rounded-xl border px-2.5 py-2 text-xs font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:w-auto sm:px-3 ${
-            product.inShoppingList
-              ? "border-accent-border bg-accent-soft text-accent-deep hover:bg-accent-soft-hover"
-              : "border-control-card-border bg-control-card text-control-card-ink hover:border-control-card-hover hover:bg-control-card-hover"
-          }`}
-        >
-          {busyList
-            ? "…"
-            : product.inShoppingList
-              ? "En lista ✓"
-              : "+ Lista"}
-        </button>
+        <div className="flex items-center justify-between gap-2">
+          {onToggleCompare && (
+            <button
+              type="button"
+              aria-pressed={inCompare}
+              disabled={compareDisabled && !inCompare}
+              aria-label={
+                inCompare
+                  ? `Quitar ${product.name} de la comparativa`
+                  : `Añadir ${product.name} a la comparativa`
+              }
+              onClick={() => onToggleCompare(product)}
+              className={`inline-flex min-h-9 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-8 sm:px-2.5 ${
+                inCompare
+                  ? "border-accent-border bg-accent-soft/75 font-semibold text-accent-deep hover:bg-accent-soft"
+                  : "border-line bg-transparent font-medium text-ink-secondary hover:border-line-strong hover:bg-surface-hover/60 hover:text-ink active:bg-surface-hover"
+              }`}
+            >
+              <CompareScaleIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {inCompare ? "Comparando" : "Comparar"}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={busyList}
+            title={
+              product.inShoppingList
+                ? "Quitar de la lista"
+                : "Añadir a la lista"
+            }
+            aria-label={
+              product.inShoppingList
+                ? `Quitar ${product.name} de la lista`
+                : `Añadir ${product.name} a la lista`
+            }
+            onClick={handleListClick}
+            className={`ml-auto inline-flex min-h-9 min-w-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 ${
+              product.inShoppingList
+                ? "border-accent-border bg-accent-soft text-accent-deep hover:bg-accent-soft-hover"
+                : "border-control-card-border bg-control-card text-control-card-ink hover:border-control-card-hover hover:bg-control-card-hover"
+            }`}
+          >
+            {busyList ? (
+              <span>…</span>
+            ) : product.inShoppingList ? (
+              <>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-3.5 w-3.5 shrink-0"
+                >
+                  <path d="M3.25 8.5 6.5 11.75 12.75 4.5" />
+                </svg>
+                <span className="hidden sm:inline">En lista</span>
+              </>
+            ) : (
+              <>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  className="h-4 w-4 shrink-0"
+                >
+                  <path d="M8 3.25v9.5" />
+                  <path d="M3.25 8h9.5" />
+                </svg>
+                <span className="hidden sm:inline">Lista</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
       {lightboxOpen && showImage && product.imageUrl && (
         <ProductImageLightbox
